@@ -1,0 +1,39 @@
+name: akunkeuangan_mobile
+description: Akun Keuangan mobile (Flutter) - migrasi dari akunkeuangan-web-react.
+publish_to: 'none'
+version: 1.4.0+9
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Jaringan: paling ringan, tanpa transpiler/interceptor berat seperti dio.
+  http: ^1.2.0
+  flutter_markdown: ^0.7.6
+  # State management: ChangeNotifier + Provider (paling kecil, tanpa codegen).
+  provider: ^6.1.2
+  # Token JWT disimpan terenkripsi (bukan plain shared_preferences).
+  flutter_secure_storage: ^9.2.2
+  # Dipakai HANYA sebagai jalur cadangan bila Keystore perangkat rusak.
+  path_provider: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  path_provider_platform_interface: ^2.1.2
+
+flutter:
+  uses-material-design: true
+  fonts:
+    # Hanya 2 bobot (324 KB) alih-alih 4 (632 KB). Bobot 500/700 otomatis
+    # memakai berkas terdekat yang tersedia sehingga tampilan tetap konsisten
+    # tanpa menambah ukuran APK.
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Poppins-SemiBold.ttf
+          weight: 600

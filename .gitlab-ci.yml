@@ -1,0 +1,103 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+
+stages: [check, test, build]
+
+variables:
+  # Match the SDK used by this project. Upgrade deliberately, not via :stable.
+  FLUTTER_IMAGE: "ghcr.io/cirruslabs/flutter:3.29.3@sha256:4ac725535b24d4ebd2928ebeb28aa65618255f2db3fd657bead13994f9d3e7a4"
+  PUB_CACHE: "$CI_PROJECT_DIR/.ci-cache/pub"
+  ANDROID_VERSION_CODE_BASE: "5000"
+  BUILD_ANDROID_RELEASE: "false"
+  IFINTRACK_QA: "0"
+  IFINTRACK_ALLOW_CLEARTEXT: "0"
+
+default:
+  interruptible: true
+  timeout: 45m
+
+.flutter:
+  image: "$FLUTTER_IMAGE"
+  cache:
+    key:
+      prefix: flutter-3.29.3
+      files: [flutter_app/pubspec.lock]
+    paths: [.ci-cache/pub/]
+  before_script:
+    - bash ci/flutter-setup.sh
+
+repository:safety:
+  stage: check
+  image: python:3.12-bookworm
+  script:
+    - python ci/check_repository.py
+    - python -m unittest discover -s ci/tests -v
+
+flutter:analyze:
+  extends: .flutter
+  stage: check
+  script:
+    - cd flutter_app
+    - flutter analyze
+
+gateway:test:
+  stage: test
+  image: node:22-bookworm-slim
+  script:
+    - cd ai_gateway
+    - npm ci --ignore-scripts --no-audit --no-fund
+    - npm test
+
+flutter:test:
+  extends: .flutter
+  stage: test
+  script:
+    - cd flutter_app
+    - mkdir -p ci-reports
+    - set -o pipefail
+    - flutter test --flavor notifications 2>&1 | tee ci-reports/notifications.log
+    - flutter test --flavor basic test/basic_variant_test.dart test/depth_motion_test.dart test/diagnostics_privacy_test.dart test/report_readability_test.dart test/session_storage_privacy_test.dart 2>&1 | tee ci-reports/basic.log
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [flutter_app/ci-reports/]
+
+android:debug:
+  extends: .flutter
+  stage: build
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - bash ci/android-setup.sh
+    - cd flutter_app
+    - flutter build apk --debug --flavor basic
+  artifacts:
+    name: "ifintract-debug-$CI_COMMIT_SHORT_SHA"
+    expire_in: 7 days
+    paths: [flutter_app/build/app/outputs/flutter-apk/app-basic-debug.apk]
+
+android:release:
+  extends: .flutter
+  stage: build
+  interruptible: false
+  timeout: 90m
+  parallel:
+    matrix:
+      - ANDROID_FLAVOR: [basic, notifications]
+  rules:
+    - if: '$BUILD_ANDROID_RELEASE == "true" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)'
+      when: manual
+      allow_failure: false
+  script:
+    - bash ci/android-setup.sh
+    - python3 ci/android_release.py
+  artifacts:
+    name: "ifintract-$ANDROID_FLAVOR-$CI_COMMIT_SHORT_SHA"
+    expire_in: 14 days
+    paths: [.ci-artifacts/]

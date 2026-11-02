@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "project": {
+    "name": "iFintract",
+    "productType": "Android finance app",
+    "stack": [
+      "Flutter",
+      "Dart",
+      "Material 3"
+    ]
+  },
+  "sources": {
+    "tokens": [
+      "flutter_app/lib/theme.dart"
+    ],
+    "components": [
+      "flutter_app/lib/widgets/common.dart",
+      "flutter_app/lib/widgets/brand.dart",
+      "flutter_app/lib/widgets/balance_card.dart"
+    ],
+    "assets": [
+      "referensi/IFINTRACK.jpeg",
+      "referensi/Fintrack Finance Dashboard UI Showcase.png",
+      "referensi/palete.jpeg"
+    ],
+    "instructions": []
+  },
+  "design": {
+    "colorMode": "light and dark",
+    "colors": {
+      "primary": "#154734",
+      "secondary": "#2E8B6F",
+      "accent": "#A7C9B8",
+      "gold": "#E7C377",
+      "background": "#F8F7F2"
+    },
+    "typography": {
+      "family": "Poppins",
+      "weights": [
+        400,
+        600
+      ]
+    },
+    "spacing": {},
+    "radius": {
+      "card": 22,
+      "hero": 28
+    },
+    "shadows": {},
+    "motion": {},
+    "density": "comfortable"
+  },
+  "components": {
+    "installed": [],
+    "preferredPrimitives": [],
+    "patterns": []
+  },
+  "constraints": {
+    "must": [
+      "Use local vector art and bundled fonts.",
+      "Support 320 logical pixels and enlarged text without overflow.",
+      "Gate menus and writes with authorized permission profiles.",
+      "Exclude integration, Daily Schedule, audit, uploads and API documentation from mobile."
+    ],
+    "avoid": []
+  },
+  "decisions": [
+    "Follow the supplied IFINTRACK leaf/initial i, gold arrow, cream and green reference.",
+    "Render balance backgrounds against full card bounds and retain lazily visited tabs.",
+    "Use full-viewport login art, full-bound wallet cards, equal 44px two-tone menu icons, and a mint/gold highlighted IFINTRACK mark.",
+    "Chat activity opens a bottom sheet with observed steps, details and duration, following referensi/chatbot/detail process.jpeg. No private reasoning, fake commands, or Mastra mode.",
+    "Reports follow referensi/report: calendar period sheet, category donuts, drilldown and trends, using native Flutter primitives and honest cash-flow labels. Bank capture uses explicit review and durable local drafts with duplicate warnings.",
+    "29 October 2026: menu and report icons use centered 22px glyphs in equal 44px tiles without offset decoration. Category cards have 16px insets and 12px gaps. Report transactions use date groups, full-width 18px semibold amounts and separate descriptions; keep text scaling and light/dark contrast.",
+    "v1.4.0: finite perspective transform, no idle animation, reduced motion supported; paging30 and lazy chat;48px touch targets; diagnostic JSON/internal IDs require backend API Logging."
+  ],
+  "evidence": [],
+  "generatedAt": "2026-10-22T18:19:21.857Z"
+}

@@ -1,0 +1,1 @@
+{"name":"ifintrack-mobile-ai-gateway","private":true,"version":"1.2.0","scripts":{"start":"node server.cjs","test":"node --test test/*.test.cjs"},"dependencies":{"@streamparser/json":"0.0.22"}}

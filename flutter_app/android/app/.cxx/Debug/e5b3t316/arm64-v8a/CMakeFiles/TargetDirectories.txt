@@ -1,0 +1,2 @@
+C:/Users/LENOVO/Documents/Code/Android/akunkeuangan-android/flutter_app/android/app/.cxx/Debug/e5b3t316/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Users/LENOVO/Documents/Code/Android/akunkeuangan-android/flutter_app/android/app/.cxx/Debug/e5b3t316/arm64-v8a/CMakeFiles/rebuild_cache.dir

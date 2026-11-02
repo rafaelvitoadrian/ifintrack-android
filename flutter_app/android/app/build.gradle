@@ -1,0 +1,98 @@
+import java.util.Properties
+
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// Kredensial signing dibaca dari keystore.properties (tidak ditulis di build.gradle).
+// Release must never silently use a debug signing key.
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+def qaBuild = providers.environmentVariable("IFINTRACK_QA").getOrElse("0") == "1"
+def localCleartext = providers.environmentVariable("IFINTRACK_ALLOW_CLEARTEXT").getOrElse("0") == "1"
+def releaseRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
+if (releaseRequested && (!keystorePropsFile.exists() ||
+        ["storeFile", "storePassword", "keyAlias", "keyPassword"].any { !keystoreProps[it] })) {
+    throw new GradleException("Release signing is required. Configure android/keystore.properties; do not use a debug key for Google Play.")
+}
+
+android {
+    namespace = "com.vito.ifintract"
+    compileSdk = 36
+    ndkVersion = "27.0.12077973"
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        testInstrumentationRunner "com.vito.ifintract.BankQueueInstrumentation"
+        applicationId = qaBuild ? "com.vito.ifintract.qa" : "com.vito.ifintract"
+        manifestPlaceholders["appLabel"] = qaBuild ? "iFintract QA" : "iFintract"
+        manifestPlaceholders["allowCleartext"] = localCleartext ? "true" : "false"
+        minSdk = flutter.minSdkVersion
+        targetSdk = 36
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+    testBuildType "release"
+    flavorDimensions "bankCapture"
+    productFlavors {
+        basic {
+            dimension "bankCapture"
+            applicationIdSuffix ".basic"
+            manifestPlaceholders["appLabel"] = qaBuild ? "iFintract QA" : "iFintract"
+        }
+        notifications {
+            dimension "bankCapture"
+            manifestPlaceholders["appLabel"] = qaBuild ? "iFintract Notifikasi QA" : "iFintract Notifikasi"
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                // rootProject.file(): keystore/ berada di flutter_app/android/,
+                // bukan di flutter_app/android/app/.
+                storeFile = rootProject.file(keystoreProps["storeFile"])
+                storePassword = keystoreProps["storePassword"]
+                keyAlias = keystoreProps["keyAlias"]
+                keyPassword = keystoreProps["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            manifestPlaceholders["allowCleartext"] = "true"
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        release {
+            signingConfig = signingConfigs.release
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

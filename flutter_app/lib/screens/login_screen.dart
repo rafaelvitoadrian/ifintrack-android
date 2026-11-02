@@ -1,0 +1,312 @@
+/// Full-screen iFintract login, with optional connection settings and v2 auth.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../service/api.dart';
+import '../service/api_error.dart';
+import '../service/session_store.dart';
+import '../theme.dart';
+import '../widgets/brand.dart';
+import '../widgets/depth_motion.dart';
+import '../widgets/common.dart';
+
+class LoginScreen extends StatefulWidget {
+  final VoidCallback? onSuccess;
+  const LoginScreen({super.key, this.onSuccess});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _session = SessionStore.instance;
+  late final TextEditingController _host;
+  late final TextEditingController _identity;
+  final _password = TextEditingController();
+
+  bool _showPassword = false;
+  String _pingText = '';
+  Color? _pingColor;
+  bool _pinging = false;
+  String _error = '';
+  final List<String> _hints = [];
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _host = TextEditingController(text: _session.host);
+    _identity = TextEditingController(text: _session.identity);
+  }
+
+  @override
+  void dispose() {
+    _host.dispose();
+    _identity.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _doPing() async {
+    final raw = _host.text.trim();
+    if (raw.isEmpty) {
+      setState(() {
+        _pingText = 'Isi alamat server dulu.';
+        _pingColor = AppColors.expense;
+      });
+      return;
+    }
+    final host = SessionStore.normalizeHost(raw);
+    await _session.setHost(host);
+    _host.text = host;
+    setState(() {
+      _pinging = true;
+      _pingText = 'Menguji koneksi...';
+      _pingColor = null;
+    });
+    final started = DateTime.now();
+    try {
+      final res = await api.ping(host, true);
+      setState(() {
+        _pingText = '${res.note} (${res.ms}ms)';
+        _pingColor = AppColors.income;
+      });
+    } on Object catch (e) {
+      final took = DateTime.now().difference(started).inMilliseconds;
+      setState(() {
+        _pingText = '$e';
+        _pingColor = took > 9000 ? AppColors.warn : AppColors.expense;
+      });
+    } finally {
+      if (mounted) setState(() => _pinging = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    setState(() => _error = '');
+    final rawHost = _host.text.trim();
+    if (rawHost.isEmpty) {
+      setState(() => _error = 'Isi alamat server.');
+      return;
+    }
+    final host = SessionStore.normalizeHost(rawHost);
+    await _session.setHost(host);
+    _host.text = host;
+
+    if (_identity.text.trim().isEmpty) {
+      setState(() => _error = 'Isi email / username.');
+      return;
+    }
+    if (_password.text.isEmpty) {
+      setState(() => _error = 'Isi password.');
+      return;
+    }
+
+    final identity = _identity.text.trim();
+    await _session.setIdentity(identity);
+    final useV2 = true;
+    await _session.setLoginMode('v2');
+
+    setState(() => _submitting = true);
+    try {
+      final result = await api.login(host, identity, _password.text, useV2);
+      await _session.setSession(result.token, identity);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Login berhasil. Selamat datang.')),
+      );
+      widget.onSuccess?.call();
+    } on ApiError catch (err) {
+      final hints = <String>[];
+      if (useV2 && err.status == 500) {
+        hints.add('Layanan masuk sedang bermasalah. Coba lagi beberapa saat.');
+      }
+      if (err.isNetwork) {
+        hints.add(
+            'Pastikan service hidup di host tersebut dan ponsel berada di '
+            'jaringan yang sama (aplikasi mobile langsung ke host, tanpa proxy).');
+      }
+      setState(() {
+        _error = err.message;
+        _hints
+          ..clear()
+          ..addAll(hints);
+      });
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: DecoratedBox(
+        key: const ValueKey('login-background'),
+        decoration: const BoxDecoration(gradient: kBrandGradient),
+        child: Stack(fit: StackFit.expand, children: [
+          const Positioned.fill(
+              child: IgnorePointer(
+                  child: CustomPaint(painter: BalanceBackdrop()))),
+          SafeArea(
+              child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(4, 12, 4, 24),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DepthMotion(
+                              child: IfinWordmark(light: true, markSize: 64)),
+                          SizedBox(height: 24),
+                          Text('Langkah kecil,\nmasa depan lebih baik.',
+                              style: TextStyle(
+                                  fontSize: 27,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white)),
+                          SizedBox(height: 10),
+                          Text('Catat dan kelola keuanganmu setiap hari.',
+                              style: TextStyle(
+                                  fontSize: 13, color: Color(0xDFFFFFFF))),
+                        ]),
+                  ),
+                  // ---- Kartu form ----
+                  AppCard(
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Masuk ke akun',
+                              style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Selamat datang kembali. Mari lanjutkan langkahmu.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: _identity,
+                            decoration: const InputDecoration(
+                              labelText: 'Email / Username',
+                              hintText: 'email@contoh.com',
+                              prefixIcon:
+                                  Icon(Icons.person_outline_rounded, size: 19),
+                            ),
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _password,
+                            obscureText: !_showPassword,
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: const Icon(Icons.lock_outline_rounded,
+                                  size: 19),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _showPassword
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                  size: 19,
+                                ),
+                                onPressed: () => setState(
+                                    () => _showPassword = !_showPassword),
+                              ),
+                            ),
+                            onSubmitted: (_) => _submit(),
+                          ),
+                          if (_error.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Callout(tone: 'error', text: _error),
+                          ],
+                          for (final h in _hints)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(h,
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ),
+                          const SizedBox(height: 18),
+                          FilledButton(
+                            onPressed: _submitting ? null : _submit,
+                            child: _submitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Masuk'),
+                          ),
+                          ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            title: const Text('Pengaturan koneksi',
+                                style: TextStyle(fontSize: 12)),
+                            children: [
+                              // Server + Test
+                              TextField(
+                                controller: _host,
+                                decoration: InputDecoration(
+                                  labelText: 'Server',
+                                  hintText: 'host:port',
+                                  prefixIcon:
+                                      const Icon(Icons.dns_outlined, size: 19),
+                                  suffixIcon: Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: TextButton(
+                                      onPressed: _pinging ? null : _doPing,
+                                      child: Text(_pinging ? '…' : 'Test'),
+                                    ),
+                                  ),
+                                ),
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                onSubmitted: (_) => _doPing(),
+                              ),
+                              if (_pingText.isNotEmpty)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.only(top: 6, left: 4),
+                                  child: Row(children: [
+                                    Icon(
+                                      _pingColor == AppColors.income
+                                          ? Icons.check_circle_rounded
+                                          : Icons.info_outline_rounded,
+                                      size: 13,
+                                      color: _pingColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        _pingText,
+                                        style: TextStyle(
+                                            fontSize: 11.5,
+                                            height: 1.4,
+                                            color: _pingColor),
+                                      ),
+                                    ),
+                                  ]),
+                                ),
+                              const SizedBox(height: 12),
+                            ],
+                          ),
+                        ]),
+                  ),
+                ]),
+              ),
+            ),
+          )),
+        ]),
+      ),
+    );
+  }
+}

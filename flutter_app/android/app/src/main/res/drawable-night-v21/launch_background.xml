@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash ringan untuk mode gelap (API 21+): warna navy, tanpa bitmap. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#0A1219" />
+        </shape>
+    </item>
+</layer-list>
