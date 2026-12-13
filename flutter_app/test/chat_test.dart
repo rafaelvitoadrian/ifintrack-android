@@ -1,108 +1,55 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:akunkeuangan_mobile/service/access_store.dart';
-import 'package:akunkeuangan_mobile/service/ai_chat_service.dart';
-import 'package:akunkeuangan_mobile/service/http_client.dart';
-import 'package:akunkeuangan_mobile/service/session_store.dart';
 import 'package:akunkeuangan_mobile/screens/ai_screen.dart';
+import 'package:akunkeuangan_mobile/service/session_store.dart';
 import 'package:akunkeuangan_mobile/theme.dart';
-import 'package:akunkeuangan_mobile/widgets/ai_activity.dart';
-
-class NoFiles extends PathProviderPlatform {
-  @override
-  Future<String?> getApplicationSupportPath() async => null;
-}
-
-List<Map<String, dynamic>> profiles() => [
-      {
-        'userRoles': [
-          {
-            'userRoleFunctions': [
-              for (final name in [
-                'AI Chatbot',
-                'AkunKeuangan',
-                'Category',
-                'Transaction',
-                // This matrix explicitly checks the diagnostic process sheet.
-                'API Logging'
-              ])
-                {
-                  'function': {'functionName': name},
-                  'accessLevel': {'accessLevelName': 'Approve'}
-                }
-            ]
-          }
-        ]
-      }
-    ];
-
-class FakeAi extends AiChatService {
-  Completer<Map<String, dynamic>>? pending;
-  int writes = 0;
-  @override
-  Future<Map<String, dynamic>> ask(String q, List<Map<String, String>> h,
-      {required void Function(String, String, String) onActivity}) {
-    onActivity('context', 'Membaca data rekening', 'Rekening 1 dari 2');
-    onActivity('provider', 'Menunggu respons AI', '');
-    return (pending = Completer<Map<String, dynamic>>()).future;
-  }
-
-  @override
-  void cancel() {
-    final turn = pending;
-    if (turn != null && !turn.isCompleted) turn.completeError(AiCancelled());
-  }
-
-  @override
-  Future<Map<String, dynamic>> prepare(Map<String, dynamic> action) async => {
-        'tool': 'create_account',
-        'title': 'Buat akun keuangan',
-        'scopeLabel': 'Kas Harian',
-        'entries': [
-          ['Nama', 'Kas Harian']
-        ],
-        'fingerprint': 'fixture',
-        'expiresAt': DateTime.now()
-            .add(const Duration(minutes: 10))
-            .millisecondsSinceEpoch
-      };
-  @override
-  Future<Map<String, dynamic>> execute(
-      Map<String, dynamic> p, String id) async {
-    writes++;
-    return {'ok': true, 'message': 'Perubahan tersimpan (fixture).'};
-  }
-}
+import 'agent_fixtures.dart';
 
 Future<void> capture(WidgetTester t, String name) async {
   if (!const bool.fromEnvironment('CAPTURE_PREVIEW')) return;
   final boundary = t.renderObject<RenderRepaintBoundary>(
-      find.byKey(const ValueKey('capture-chat')));
+      find.byKey(const ValueKey('chat-capture')));
   await t.runAsync(() async {
-    final img = await boundary.toImage(pixelRatio: 2);
-    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-    final out = File('build/qa/$name.png');
-    await out.parent.create(recursive: true);
-    await out.writeAsBytes(bytes!.buffer.asUint8List());
-    img.dispose();
+    final image = await boundary.toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final file = File('build/qa/$name.png');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes!.buffer.asUint8List());
+    image.dispose();
   });
+}
+
+Future<void> tapText(WidgetTester t, String text) async {
+  final finder = find.text(text).last;
+  await t.ensureVisible(finder);
+  await t.pumpAndSettle();
+  await t.tap(finder);
+  await t
+      .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+  await t.pumpAndSettle();
+}
+
+Future<void> send(WidgetTester t, String text) async {
+  await t.enterText(find.widgetWithText(TextField, 'Pesan untuk Tebby'), text);
+  await t.pump();
+  await t.tap(find.byTooltip('Kirim pesan'));
+  await t.pumpAndSettle();
+  if (find.text('Izinkan analisis keuangan dengan AI?').evaluate().isNotEmpty)
+    await tapText(t, 'Izinkan & lanjutkan');
+  await t
+      .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+  await t.pumpAndSettle();
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    PathProviderPlatform.instance = NoFiles();
-    FlutterSecureStorage.setMockInitialValues({});
+    mockStorage();
     await (FontLoader('Poppins')
           ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
           ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
@@ -111,192 +58,281 @@ void main() {
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
   });
-  testWidgets(
-      'NDJSON chat contract, permission gates, responsive process sheet and approval lock',
-      (t) async {
-    final original = httpClient;
-    httpClient = MockClient((req) async => http.Response(
-        jsonEncode(req.url.path.endsWith('fetchAuthorizedPermissionProfiles')
-            ? profiles()
-            : {
-                'enabled': true,
-                'mastraEnabled': false,
-                'active': {'ready': true, 'model': 'deepseek-v4.1-flash'}
-              }),
-        200,
-        headers: {'content-type': 'application/json'}));
-    addTearDown(() => httpClient = original);
+  Future<void> mount(WidgetTester t, FakeAgent fake, FakeMedia media, Size size,
+      {bool dark = false, double scale = 1}) async {
+    await t.pumpWidget(const SizedBox());
+    t.view.physicalSize = size;
+    await t.binding.setSurfaceSize(size);
     await t.runAsync(() async {
-      await SessionStore.instance.setHost('http://127.0.0.1:9091');
-      await SessionStore.instance.setAiHost('https://gateway.fixture.test');
-      await SessionStore.instance.setSession('fixture-token', 'fixture');
-      await AccessStore.instance.load();
+      await allowAgent();
+      await SessionStore.instance
+          .setSession('fixture-$size-$dark-$scale', 'fixture-user');
+      await allowAgent();
     });
-    String? wire;
-    final service = AiChatService(
-        clientFactory: () => MockClient((req) async {
-              wire = req.body;
-              return http.Response(
-                  '${jsonEncode({
-                        'type': 'activity',
-                        'key': 'context',
-                        'label': 'Membaca data rekening',
-                        'detail': 'Rekening 1 dari 1'
-                      })}\n${jsonEncode({
-                        'type': 'result',
-                        'data': {
-                          'answer': 'Jawaban **uji**',
-                          'actions': [],
-                          'model': 'deepseek-v4.1-flash'
-                        }
-                      })}\n',
-                  200,
-                  headers: {'content-type': 'application/x-ndjson'});
-            }));
-    final events = <String>[];
-    debugPrint('Chat QA service contract');
-    final result = await t.runAsync(
-        () => service.ask('Halo', [], onActivity: (k, l, d) => events.add(k)));
-    expect(result!['answer'], 'Jawaban **uji**');
-    expect(events, ['context']);
-    expect(jsonDecode(wire!)['token'], 'fixture-token');
-    expect(wire!.contains('tip_'), isFalse);
-    var providerCalls = 0;
-    final denied = AiChatService(clientFactory: () {
-      providerCalls++;
-      return MockClient((r) async => http.Response('', 200));
-    });
-    await t.runAsync(
-        () => SessionStore.instance.setSession('other-fixture', 'fixture'));
-    await expectLater(denied.ask('Halo', [], onActivity: (_, __, ___) {}),
-        throwsA(isA<Exception>()));
-    expect(providerCalls, 0);
-    await AccessStore.instance.load();
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(RepaintBoundary(
+        key: const ValueKey('chat-capture'),
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: dark ? darkTheme() : lightTheme(),
+            builder: (c, child) => MediaQuery(
+                data: MediaQuery.of(c).copyWith(
+                    textScaler: TextScaler.linear(scale),
+                    disableAnimations: true),
+                child: child!),
+            home: AiScreen(service: fake, media: media))));
+    await t.pumpAndSettle();
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('chat layout matrix and complete conversation controls',
+      (t) async {
     t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(() => t.binding.setSurfaceSize(null));
     for (final size in [
       const Size(320, 568),
-      const Size(360, 800),
-      const Size(800, 360)
-    ])
-      for (final dark in [false, true])
-        for (final scale in [1.0, 1.8]) {
-          debugPrint('Chat QA layout $size dark=$dark scale=$scale');
+      const Size(390, 844),
+      const Size(760, 360),
+      const Size(800, 1000)
+    ]) {
+      for (final dark in [false, true]) {
+        for (final scale in [1.0, 2.0]) {
+          debugPrint('QA layout: $size dark=$dark scale=$scale');
           await t.pumpWidget(const SizedBox());
-          await t.runAsync(() => SessionStore.instance
-              .setSession('ui-$size-$dark-$scale', 'fixture'));
-          await AccessStore.instance.load();
-          t.view.physicalSize = size;
-          final fake = FakeAi();
-          await t.pumpWidget(RepaintBoundary(
-              key: const ValueKey('capture-chat'),
-              child: MaterialApp(
-                  theme: dark ? darkTheme() : lightTheme(),
-                  builder: (c, child) => MediaQuery(
-                      data: MediaQuery.of(c)
-                          .copyWith(textScaler: TextScaler.linear(scale)),
-                      child: child!),
-                  home: AiScreen(
-                      key: ValueKey('$size$dark$scale'), service: fake))));
+          final fake = FakeAgent(), media = FakeMedia();
+          await mount(t, fake, media, size, dark: dark, scale: scale);
+          expect(t.takeException(), isNull, reason: 'empty $size $dark $scale');
+          await send(t, 'Ringkas belanja');
+          expect(fake.calls, 1,
+              reason: t
+                  .widgetList<Text>(find.byType(Text))
+                  .map((v) => v.data)
+                  .join(' | '));
+          expect(find.byTooltip('Hentikan respons'), findsOneWidget);
+          expect(t.takeException(), isNull,
+              reason: 'stream $size $dark $scale');
+          if (size.width == 390 && scale == 1)
+            await capture(t, 'agent-stream-${dark ? 'dark' : 'light'}');
+          fake.finish();
           await t.pumpAndSettle();
-          expect(t.takeException(), isNull);
-          await t.enterText(find.byType(TextField), 'Ringkas pengeluaran');
-          await t.tap(find.byTooltip('Kirim pesan'));
+          await t.drag(find.byType(ListView).first, const Offset(0, 1800));
           await t.pumpAndSettle();
-          expect(find.text('Izinkan analisis keuangan dengan AI?'),
-              findsOneWidget);
-          expect(fake.pending, isNull,
-              reason: 'No financial context is read or sent before consent');
-          await t.ensureVisible(find.text('Batal'));
-          await t.tap(find.text('Batal'));
+          await t.scrollUntilVisible(find.byTooltip('Salin jawaban'), 120,
+              scrollable: find.byType(Scrollable).first);
           await t.pumpAndSettle();
-          expect(fake.pending, isNull,
-              reason: 'Cancelling consent must not call chat');
-          await t.tap(find.byTooltip('Kirim pesan'));
-          await t.pumpAndSettle();
-          await t.ensureVisible(find.text('Izinkan & lanjutkan'));
-          await t.tap(find.text('Izinkan & lanjutkan'));
-          await t.pumpAndSettle();
-          expect(find.text('Menunggu respons AI'), findsOneWidget);
-          expect(fake.writes, 0);
-          await t.tap(find.text('Menunggu respons AI'));
-          await t.pumpAndSettle();
-          expect(find.text('Detail proses'), findsOneWidget);
-          await t.scrollUntilVisible(find.text('Rekening 1 dari 2'), 80,
-              scrollable: find
-                  .descendant(
-                      of: find.byType(AiActivitySheet),
-                      matching: find.byType(Scrollable))
-                  .first);
-          expect(find.text('Rekening 1 dari 2'), findsOneWidget);
-          expect(t.takeException(), isNull);
-          if (size.width == 360 && scale == 1)
-            await capture(t, 'chat-process-${dark ? 'dark' : 'light'}');
-          await t.tap(find.byTooltip('Tutup detail proses'));
-          await t.pumpAndSettle();
-          fake.pending!.complete({
-            'answer':
-                '## Ringkasan\n\n**Pengeluaran** Rp25.000.\n\n- Data telah diperiksa.',
-            'actions': [],
-            'model': 'deepseek-v4.1-flash',
-            'stats': {'partial': true}
-          });
-          await t.pumpAndSettle();
-          expect(t.takeException(), isNull);
-          if (size.width == 360 && scale == 1)
-            await capture(t, 'chat-answer-${dark ? 'dark' : 'light'}');
-          // An unexecuted proposal requires explicit approval; asking alone never writes.
-          await t.enterText(find.byType(TextField), 'Buat akun Kas Harian');
-          await t.tap(find.byTooltip('Kirim pesan'));
-          await t.pumpAndSettle();
-          fake.pending!.complete({
-            'answer': 'Periksa usulan berikut.',
-            'actions': [
-              {
-                'tool': 'create_account',
-                'arguments': {'name': 'Kas Harian', 'accountType': 1}
-              }
-            ]
-          });
-          await t.pumpAndSettle();
-          expect(fake.writes, 0);
-          expect(find.text('Setujui & simpan'), findsOneWidget);
-          await t.ensureVisible(find.text('Tolak'));
-          await t.tap(find.text('Tolak'));
-          await t.pumpAndSettle();
-          expect(fake.writes, 0);
-          expect(t.takeException(), isNull);
-          if (size.width == 360 && !dark && scale == 1.0) {
-            await t.enterText(
-                find.byType(TextField), 'Buat rekening fixture kedua');
-            await t.tap(find.byTooltip('Kirim pesan'));
+          expect(find.byTooltip('Salin jawaban'), findsOneWidget);
+          expect(t.takeException(), isNull,
+              reason: 'answer $size $dark $scale');
+          if (size.width == 390 && scale == 1)
+            await capture(t, 'agent-answer-${dark ? 'dark' : 'light'}');
+          if (size.width == 760 && scale == 2) {
+            t.view.viewInsets = const FakeViewPadding(bottom: 200);
             await t.pumpAndSettle();
-            fake.pending!.complete({
-              'answer': 'Usulan fixture kedua.',
-              'actions': [
-                {
-                  'tool': 'create_account',
-                  'arguments': {'name': 'Fixture kedua', 'accountType': 1}
-                }
-              ]
-            });
+            expect(t.takeException(), isNull,
+                reason: 'landscape keyboard $dark');
+            expect(find.widgetWithText(TextField, 'Pesan untuk Tebby'),
+                findsOneWidget);
+            t.view.resetViewInsets();
             await t.pumpAndSettle();
-            expect(fake.writes, 0);
-            await t.ensureVisible(find.text('Setujui & simpan'));
-            await t.tap(find.text('Setujui & simpan'));
+            await t.tap(find.byTooltip('Buka daftar chat'));
             await t.pumpAndSettle();
-            expect(fake.writes, 1);
-            expect(find.text('Perubahan tersimpan (fixture).'), findsOneWidget);
+            t.view.viewInsets = const FakeViewPadding(bottom: 200);
+            await t.pumpAndSettle();
+            await t.ensureVisible(find.widgetWithText(TextField, 'Cari chat'));
+            await t.pumpAndSettle();
+            expect(t.takeException(), isNull, reason: 'history keyboard $dark');
+            t.view.resetViewInsets();
+            await t.sendKeyEvent(LogicalKeyboardKey.escape);
+            await t.pumpAndSettle();
           }
-          // Stop closes the current response and leaves the composer usable.
-          await t.enterText(find.byType(TextField), 'Coba lagi');
-          await t.tap(find.byTooltip('Kirim pesan'));
-          await t.pumpAndSettle();
-          await t.tap(find.byTooltip('Hentikan respons'));
-          await t.pumpAndSettle();
-          expect(t.takeException(), isNull);
         }
+      }
+    }
+    await t.pumpWidget(const SizedBox());
+    final fake = FakeAgent(), media = FakeMedia();
+    await mount(t, fake, media, const Size(390, 844));
+    await t.tap(find.text(suggestions.first));
+    await t.pumpAndSettle();
+    expect(fake.calls, 0);
+    await t.tap(find.byTooltip('Kirim pesan'));
+    await t.pumpAndSettle();
+    if (find.text('Batal').evaluate().isNotEmpty) {
+      await tapText(t, 'Batal');
+      expect(fake.calls, 0);
+      await t.tap(find.byTooltip('Kirim pesan'));
+      await t.pumpAndSettle();
+      await tapText(t, 'Izinkan & lanjutkan');
+    }
+    expect(fake.calls, 1,
+        reason: t
+            .widgetList<Text>(find.byType(Text))
+            .map((v) => v.data)
+            .join(' | '));
+    await t.tap(find.text('Membaca data keuangan…').first);
+    await t.pumpAndSettle();
+    expect(find.text('Detail proses'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    fake.finish();
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byTooltip('Salin jawaban'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Salin jawaban'));
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await t.pumpAndSettle();
+    expect(find.text('Jawaban tersalin.'), findsOneWidget);
+    debugPrint('QA: history');
+    await t.tap(find.byTooltip('Buka daftar chat'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Cari chat'), 'tidak ada');
+    await t.pumpAndSettle();
+    expect(find.text('Tidak ada chat yang cocok.'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Cari chat'), 'Belanja');
+    await t.pumpAndSettle();
+    await tapText(t, 'Belanja bulan ini');
+    debugPrint('QA: rename');
+    await t.tap(find.byTooltip('Menu chat'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Ubah nama');
+    await t.enterText(find.widgetWithText(TextField, 'Nama chat'), '');
+    await tapText(t, 'Simpan nama');
+    expect(find.text('Isi nama chat.'), findsOneWidget);
+    await t.enterText(
+        find.widgetWithText(TextField, 'Nama chat'), 'Keuangan keluarga');
+    await tapText(t, 'Simpan nama');
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
+    expect(fake.title, 'Keuangan keluarga');
+    await t.tap(find.byTooltip('Menu chat'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Muat ulang riwayat');
+    await t.tap(find.byTooltip('Mode persetujuan'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Setujui untuk saya');
+    await tapText(t, 'Batal');
+    expect(fake.mode, 'ask');
+    await t.tap(find.byTooltip('Input suara'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Dikte bahasa Indonesia');
+    expect(find.widgetWithText(TextField, 'Pesan untuk Tebby'), findsOneWidget);
+    expect(
+        t
+            .widget<TextField>(
+                find.widgetWithText(TextField, 'Pesan untuk Tebby'))
+            .controller!
+            .text,
+        'Ringkas pengeluaran');
+    media.pendingPick = Completer();
+    await t.tap(find.byTooltip('Lampirkan PDF atau foto'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Batalkan lampiran'));
+    await t.pumpAndSettle();
+    media.pendingPick!.complete(null);
+    await t.pumpAndSettle();
+    media.pendingPick = null;
+    expect(fake.uploads, 0);
+    await t.tap(find.byTooltip('Lampirkan PDF atau foto'));
+    await t.pumpAndSettle();
+    expect(fake.uploads, 2);
+    expect(media.rendered, 1);
+    expect(find.textContaining('mutasi.pdf'), findsOneWidget);
+    debugPrint('QA: attachments');
+    await t.tap(find.byTooltip('Lepas lampiran'));
+    await t.pumpAndSettle();
+    expect(fake.discarded, 1);
+    await t.tap(find.byTooltip('Lampirkan PDF atau foto'));
+    await t.pumpAndSettle();
+    await send(t, 'Baca lampiran');
+    expect(fake.lastUser!.metadata['attachment']['id'], attachmentId);
+    await t.tap(find.byTooltip('Hentikan respons'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Proses dihentikan.'), findsOneWidget);
+    await tapText(t, 'Muat ulang');
+    await tapText(t, 'Coba lagi');
+    fake.finish();
+    await t.pumpAndSettle();
+    debugPrint('QA: declined proposal');
+    await send(t, 'Catat makan siang');
+    fake.finish(withProposal: true);
+    await t.pumpAndSettle();
+    expect(fake.writes, 0);
+    expect(find.text('internal-987'), findsNothing);
+    await tapText(t, 'Tolak');
+    expect(fake.actionStatus, 'declined');
+    expect(fake.writes, 0);
+    fake.actionStatus = 'pending';
+    await tapText(t, 'Periksa status');
+    await send(t, 'Catat makan siang lagi');
+    fake.finish(withProposal: true);
+    await t.pumpAndSettle();
+    debugPrint('QA: manual approval');
+    await tapText(t, 'Setujui & simpan');
+    expect(fake.writes, 1);
+    expect(fake.continuation, 1);
+    fake.finish();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Mode persetujuan'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Setujui untuk saya');
+    await tapText(t, 'Gunakan mode');
+    expect(fake.mode, 'auto');
+    fake.actionStatus = 'pending';
+    debugPrint('QA: automatic approval');
+    await send(t, 'Catat pemasukan');
+    fake.finish(withProposal: true);
+    await t.pumpAndSettle();
+    expect(fake.writes, 2);
+    expect(fake.states.last, 'automatic');
+    fake.finish();
+    await t.pumpAndSettle();
+    debugPrint('QA: new/delete');
+    await t.tap(find.byTooltip('Mode persetujuan'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Akses penuh');
+    await tapText(t, 'Gunakan mode');
+    expect(fake.mode, 'full');
+    await t.tap(find.byTooltip('Mode persetujuan'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Tanya selalu');
+    expect(fake.mode, 'ask');
+    await t.tap(find.byTooltip('Chat baru'));
+    await t.pumpAndSettle();
+    expect(fake.created, 1);
+    await t.tap(find.byTooltip('Menu chat'));
+    await t.pumpAndSettle();
+    await tapText(t, 'Hapus chat');
+    await tapText(t, 'Hapus chat');
+    expect(fake.deletes, 1);
+    FocusManager.instance.primaryFocus?.unfocus();
+    var historyFocused = false;
+    for (var i = 0; i < 30 && !historyFocused; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump();
+      FocusManager.instance.primaryFocus?.context
+          ?.visitAncestorElements((element) {
+        if (element.widget is IconButton &&
+            (element.widget as IconButton).tooltip == 'Buka daftar chat') {
+          historyFocused = true;
+          return false;
+        }
+        return true;
+      });
+    }
+    expect(historyFocused, true);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.text('Daftar chat'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });
 }

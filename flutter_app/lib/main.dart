@@ -1,6 +1,3 @@
-/// main.dart - Boot aplikasi (padanan App.jsx web): load sesi, mulai log
-/// debug, cek token kedaluwarsa (TTL fallback 120 menit), routing login vs
-/// home.
 library;
 
 import 'dart:async';
@@ -184,7 +181,7 @@ class _BootSplash extends StatelessWidget {
           Text(
             'iFintract',
             style: TextStyle(
-              fontFamily: 'Poppins',
+              fontFamily: AppTypography.family,
               fontSize: 17,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.6,

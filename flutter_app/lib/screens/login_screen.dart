@@ -8,7 +8,6 @@ import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
-import '../widgets/depth_motion.dart';
 import '../widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -49,6 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _doPing() async {
+    if (_pinging) return;
     final raw = _host.text.trim();
     if (raw.isEmpty) {
       setState(() {
@@ -58,8 +58,6 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     final host = SessionStore.normalizeHost(raw);
-    await _session.setHost(host);
-    _host.text = host;
     setState(() {
       _pinging = true;
       _pingText = 'Menguji koneksi...';
@@ -67,12 +65,17 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     final started = DateTime.now();
     try {
+      await _session.setHost(host);
+      if (!mounted) return;
+      _host.text = host;
       final res = await api.ping(host, true);
+      if (!mounted) return;
       setState(() {
         _pingText = '${res.note} (${res.ms}ms)';
         _pingColor = AppColors.income;
       });
     } on Object catch (e) {
+      if (!mounted) return;
       final took = DateTime.now().difference(started).inMilliseconds;
       setState(() {
         _pingText = '$e';
@@ -85,16 +88,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-    setState(() => _error = '');
+    setState(() {
+      _error = '';
+      _hints.clear();
+    });
     final rawHost = _host.text.trim();
     if (rawHost.isEmpty) {
       setState(() => _error = 'Isi alamat server.');
       return;
     }
     final host = SessionStore.normalizeHost(rawHost);
-    await _session.setHost(host);
-    _host.text = host;
-
     if (_identity.text.trim().isEmpty) {
       setState(() => _error = 'Isi email / username.');
       return;
@@ -105,12 +108,14 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final identity = _identity.text.trim();
-    await _session.setIdentity(identity);
     final useV2 = true;
-    await _session.setLoginMode('v2');
-
     setState(() => _submitting = true);
     try {
+      await _session.setHost(host);
+      await _session.setIdentity(identity);
+      await _session.setLoginMode('v2');
+      if (!mounted) return;
+      _host.text = host;
       final result = await api.login(host, identity, _password.text, useV2);
       await _session.setSession(result.token, identity);
       if (!mounted) return;
@@ -119,14 +124,14 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       widget.onSuccess?.call();
     } on ApiError catch (err) {
+      if (!mounted) return;
       final hints = <String>[];
       if (useV2 && err.status == 500) {
         hints.add('Layanan masuk sedang bermasalah. Coba lagi beberapa saat.');
       }
       if (err.isNetwork) {
         hints.add(
-            'Pastikan service hidup di host tersebut dan ponsel berada di '
-            'jaringan yang sama (aplikasi mobile langsung ke host, tanpa proxy).');
+            'Periksa koneksi internet dan alamat server pada pengaturan koneksi.');
       }
       setState(() {
         _error = err.message;
@@ -144,166 +149,199 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: DecoratedBox(
         key: const ValueKey('login-background'),
-        decoration: const BoxDecoration(gradient: kBrandGradient),
+        decoration: BoxDecoration(
+            gradient: isDarkMode(context) ? kHeroDarkGradient : kBrandGradient),
         child: Stack(fit: StackFit.expand, children: [
           const Positioned.fill(
               child: IgnorePointer(
                   child: CustomPaint(painter: BalanceBackdrop()))),
           SafeArea(
               child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 430),
-                child: Column(children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(4, 12, 4, 24),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          DepthMotion(
-                              child: IfinWordmark(light: true, markSize: 64)),
-                          SizedBox(height: 24),
-                          Text('Langkah kecil,\nmasa depan lebih baik.',
-                              style: TextStyle(
-                                  fontSize: 27,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white)),
-                          SizedBox(height: 10),
-                          Text('Catat dan kelola keuanganmu setiap hari.',
-                              style: TextStyle(
-                                  fontSize: 13, color: Color(0xDFFFFFFF))),
-                        ]),
-                  ),
-                  // ---- Kartu form ----
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('Masuk ke akun',
-                              style: Theme.of(context).textTheme.titleLarge),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Selamat datang kembali. Mari lanjutkan langkahmu.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 16),
-                          TextField(
-                            controller: _identity,
-                            decoration: const InputDecoration(
-                              labelText: 'Email / Username',
-                              hintText: 'email@contoh.com',
-                              prefixIcon:
-                                  Icon(Icons.person_outline_rounded, size: 19),
-                            ),
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            keyboardType: TextInputType.emailAddress,
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _password,
-                            obscureText: !_showPassword,
-                            decoration: InputDecoration(
-                              labelText: 'Password',
-                              prefixIcon: const Icon(Icons.lock_outline_rounded,
-                                  size: 19),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _showPassword
-                                      ? Icons.visibility_off_rounded
-                                      : Icons.visibility_rounded,
-                                  size: 19,
-                                ),
-                                onPressed: () => setState(
-                                    () => _showPassword = !_showPassword),
-                              ),
-                            ),
-                            onSubmitted: (_) => _submit(),
-                          ),
-                          if (_error.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Callout(tone: 'error', text: _error),
-                          ],
-                          for (final h in _hints)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(h,
-                                  style: Theme.of(context).textTheme.bodySmall),
-                            ),
-                          const SizedBox(height: 18),
-                          FilledButton(
-                            onPressed: _submitting ? null : _submit,
-                            child: _submitting
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text('Masuk'),
-                          ),
-                          ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            title: const Text('Pengaturan koneksi',
-                                style: TextStyle(fontSize: 12)),
+            child: LayoutBuilder(
+                builder: (context, bounds) => SingleChildScrollView(
+                      padding: EdgeInsets.only(
+                          bottom: MediaQuery.viewPaddingOf(context).bottom),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxWidth: 540, minHeight: bounds.maxHeight),
+                        child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              // Server + Test
-                              TextField(
-                                controller: _host,
-                                decoration: InputDecoration(
-                                  labelText: 'Server',
-                                  hintText: 'host:port',
-                                  prefixIcon:
-                                      const Icon(Icons.dns_outlined, size: 19),
-                                  suffixIcon: Padding(
-                                    padding: const EdgeInsets.only(right: 6),
-                                    child: TextButton(
-                                      onPressed: _pinging ? null : _doPing,
-                                      child: Text(_pinging ? '…' : 'Test'),
-                                    ),
-                                  ),
-                                ),
-                                autocorrect: false,
-                                enableSuggestions: false,
-                                onSubmitted: (_) => _doPing(),
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(28, 32, 28, 40),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      IfinWordmark(light: true, markSize: 54),
+                                      SizedBox(height: 36),
+                                      Text(
+                                          'Langkah kecil,\nmasa depan lebih baik.',
+                                          style: TextStyle(
+                                              fontSize: 30,
+                                              height: 1.25,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white)),
+                                      SizedBox(height: 10),
+                                      Text(
+                                          'Catat dan kelola keuanganmu setiap hari.',
+                                          style: TextStyle(
+                                              fontSize: 15,
+                                              color: Color(0xFFBBDECF))),
+                                    ]),
                               ),
-                              if (_pingText.isNotEmpty)
-                                Padding(
-                                  padding:
-                                      const EdgeInsets.only(top: 6, left: 4),
-                                  child: Row(children: [
-                                    Icon(
-                                      _pingColor == AppColors.income
-                                          ? Icons.check_circle_rounded
-                                          : Icons.info_outline_rounded,
-                                      size: 13,
-                                      color: _pingColor,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Expanded(
-                                      child: Text(
-                                        _pingText,
-                                        style: TextStyle(
-                                            fontSize: 11.5,
-                                            height: 1.4,
-                                            color: _pingColor),
+                              AppCard(
+                                radius: 32,
+                                color: isDarkMode(context)
+                                    ? AppColors.cardDark
+                                    : AppColors.bgLight,
+                                padding:
+                                    const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text('Masuk ke akun',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineSmall),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Selamat datang kembali. Mari lanjutkan langkahmu.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
                                       ),
-                                    ),
-                                  ]),
-                                ),
-                              const SizedBox(height: 12),
-                            ],
-                          ),
-                        ]),
-                  ),
-                ]),
-              ),
-            ),
+                                      const SizedBox(height: 16),
+                                      TextField(
+                                        controller: _identity,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Email / Username',
+                                          hintText: 'email@contoh.com',
+                                          prefixIcon: Icon(
+                                              Icons.person_outline_rounded,
+                                              size: 19),
+                                        ),
+                                        autocorrect: false,
+                                        enableSuggestions: false,
+                                        keyboardType:
+                                            TextInputType.emailAddress,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      TextField(
+                                        controller: _password,
+                                        obscureText: !_showPassword,
+                                        decoration: InputDecoration(
+                                          labelText: 'Password',
+                                          prefixIcon: const Icon(
+                                              Icons.lock_outline_rounded,
+                                              size: 19),
+                                          suffixIcon: IconButton(
+                                            tooltip: _showPassword
+                                                ? 'Sembunyikan password'
+                                                : 'Tampilkan password',
+                                            icon: Icon(
+                                              _showPassword
+                                                  ? Icons.visibility_off_rounded
+                                                  : Icons.visibility_rounded,
+                                              size: 19,
+                                            ),
+                                            onPressed: () => setState(() =>
+                                                _showPassword = !_showPassword),
+                                          ),
+                                        ),
+                                        onSubmitted: (_) => _submit(),
+                                      ),
+                                      if (_error.isNotEmpty) ...[
+                                        const SizedBox(height: 12),
+                                        Callout(tone: 'error', text: _error),
+                                      ],
+                                      for (final h in _hints)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 6),
+                                          child: Text(h,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      const SizedBox(height: 18),
+                                      FilledButton(
+                                        onPressed: _submitting ? null : _submit,
+                                        child: _submitting
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2.2,
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : const Text('Masuk'),
+                                      ),
+                                      ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: const Text('Pengaturan koneksi',
+                                            style: TextStyle(fontSize: 12)),
+                                        children: [
+                                          TextField(
+                                            controller: _host,
+                                            decoration: InputDecoration(
+                                              labelText: 'Server',
+                                              hintText: 'host:port',
+                                              prefixIcon: const Icon(
+                                                  Icons.dns_outlined,
+                                                  size: 19),
+                                              suffixIcon: Padding(
+                                                padding: const EdgeInsets.only(
+                                                    right: 6),
+                                                child: TextButton(
+                                                  onPressed:
+                                                      _pinging ? null : _doPing,
+                                                  child: Text(
+                                                      _pinging ? '…' : 'Test'),
+                                                ),
+                                              ),
+                                            ),
+                                            autocorrect: false,
+                                            enableSuggestions: false,
+                                            onSubmitted: (_) => _doPing(),
+                                          ),
+                                          if (_pingText.isNotEmpty)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  top: 6, left: 4),
+                                              child: Row(children: [
+                                                Icon(
+                                                  _pingColor == AppColors.income
+                                                      ? Icons
+                                                          .check_circle_rounded
+                                                      : Icons
+                                                          .info_outline_rounded,
+                                                  size: 13,
+                                                  color: _pingColor,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Expanded(
+                                                  child: Text(
+                                                    _pingText,
+                                                    style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        height: 1.4,
+                                                        color: _pingColor),
+                                                  ),
+                                                ),
+                                              ]),
+                                            ),
+                                          const SizedBox(height: 12),
+                                        ],
+                                      ),
+                                    ]),
+                              ),
+                            ]),
+                      ),
+                    )),
           )),
         ]),
       ),

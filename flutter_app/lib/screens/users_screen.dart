@@ -63,7 +63,6 @@ class _UsersScreenState extends State<UsersScreen> {
               'name',
               'email',
               'username',
-              if (diagnosticsAllowed) 'id'
             ].any((k) => '${u[k] ?? ''}'.toLowerCase().contains(q)))
         .toList();
   }
@@ -97,7 +96,16 @@ class _UsersScreenState extends State<UsersScreen> {
     final username = TextEditingController();
     final email = TextEditingController(text: SessionStore.instance.identity);
     final password = TextEditingController();
-    final profileIds = TextEditingController();
+    final profiles = <int, String>{};
+    for (final profile in AccessStore.instance.profiles) {
+      final id = int.tryParse(
+          '${profile['identPermissionProfile'] ?? profile['ident'] ?? profile['id']}');
+      final label =
+          '${profile['permissionProfileName'] ?? profile['profileName'] ?? profile['name'] ?? ''}'
+              .trim();
+      if (id != null && id > 0 && label.isNotEmpty) profiles[id] = label;
+    }
+    final selectedProfiles = <int>{};
     var activation = 1;
     final ok = await showDialog<bool>(
       context: context,
@@ -126,15 +134,24 @@ class _UsersScreenState extends State<UsersScreen> {
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Password *')),
           const SizedBox(height: 8),
-          if (diagnosticsAllowed)
-            TextField(
-                controller: profileIds,
-                keyboardType: TextInputType.text,
-                decoration: const InputDecoration(
-                    labelText: 'ID profil izin',
-                    helperText:
-                        'Pisahkan dengan koma. Gunakan profil yang sudah tersedia.',
-                    helperMaxLines: 3)),
+          if (profiles.isNotEmpty)
+            StatefulBuilder(
+                builder: (context, updateSelection) => ExpansionTile(
+                        title: const Text('Profil izin'),
+                        tilePadding: EdgeInsets.zero,
+                        children: [
+                          for (final entry in profiles.entries)
+                            CheckboxListTile(
+                                title: Text(entry.value),
+                                value: selectedProfiles.contains(entry.key),
+                                onChanged: (selected) => updateSelection(() {
+                                      if (selected == true) {
+                                        selectedProfiles.add(entry.key);
+                                      } else {
+                                        selectedProfiles.remove(entry.key);
+                                      }
+                                    })),
+                        ])),
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
             value: activation,
@@ -161,15 +178,6 @@ class _UsersScreenState extends State<UsersScreen> {
       _snack('Email dan password wajib diisi.', error: true);
       return;
     }
-    final ids = profileIds.text
-        .split(',')
-        .map((v) => v.trim())
-        .where((v) => v.isNotEmpty)
-        .toList();
-    if (ids.any((v) => (int.tryParse(v) ?? 0) <= 0)) {
-      _snack('ID profil izin harus berupa angka positif.', error: true);
-      return;
-    }
     try {
       await api.createUser({
         'name': name.text,
@@ -177,7 +185,7 @@ class _UsersScreenState extends State<UsersScreen> {
         'email': email.text,
         'password': password.text,
         'permissionProfiles': [
-          for (final id in ids) {'identPermissionProfile': int.parse(id)}
+          for (final id in selectedProfiles) {'identPermissionProfile': id}
         ],
         'activationType': activation,
       });
@@ -205,7 +213,7 @@ class _UsersScreenState extends State<UsersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Edit user${diagnosticSuffix(fresh['id'])}'),
+        title: const Text('Ubah pengguna'),
         content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Callout(
@@ -276,14 +284,13 @@ class _UsersScreenState extends State<UsersScreen> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Detail user${diagnosticSuffix(fresh['id'])}'),
+        title: const Text('Detail pengguna'),
         content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
           KvList(pairs: [
-            ('ID', '${fresh['id']}'),
             ('Nama', '${fresh['name']}'),
             ('Email', '${fresh['email']}'),
-            ('Username', '${fresh['username'] ?? '—'}'),
+            ('Username', '${fresh['username'] ?? 'Belum ada'}'),
             ('Status', activationLabel(fresh['identActivationType'])),
             ('Dibuat', fmtDateTime(effectiveDate(fresh))),
           ]),
@@ -308,7 +315,7 @@ class _UsersScreenState extends State<UsersScreen> {
 
   Future<void> _handleDelete(Map<String, dynamic> row) async {
     final ok = await _confirm('Hapus user',
-        'Hapus user ${row['name'] ?? row['email']}${diagnosticSuffix(row['id'])}?${diagnosticsAllowed ? '\n\n${kNotes['userDeleteNote']}' : ''}',
+        'Hapus pengguna ${row['name'] ?? row['email']}?${diagnosticsAllowed ? '\n\n${kNotes['userDeleteNote']}' : ''}',
         confirmLabel: 'Hapus');
     if (!ok) return;
     try {
@@ -338,7 +345,10 @@ class _UsersScreenState extends State<UsersScreen> {
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(safeErrorText(message)),
+        content: Text(safeErrorText(message),
+            style: error
+                ? TextStyle(color: Theme.of(context).colorScheme.onError)
+                : null),
         backgroundColor: error ? Theme.of(context).colorScheme.error : null));
   }
 
@@ -382,7 +392,6 @@ class _UsersScreenState extends State<UsersScreen> {
                   children: _rows.map((u) {
                   final self = _isCurrentUser(u);
                   final name = '${u['name'] ?? u['email'] ?? '(tanpa nama)'}';
-                  final id = u['id'];
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: AppCard(
@@ -401,7 +410,7 @@ class _UsersScreenState extends State<UsersScreen> {
                             child: Text(
                               _initials(name),
                               style: TextStyle(
-                                fontFamily: 'Poppins',
+                                fontFamily: AppTypography.family,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.chipFor(name),
@@ -432,8 +441,7 @@ class _UsersScreenState extends State<UsersScreen> {
                               ]),
                               const SizedBox(height: 2),
                               Text(
-                                '${u['email'] ?? '—'} · ${u['username'] ?? '—'}'
-                                '${diagnosticsAllowed && id != null ? ' · #$id' : ''}',
+                                '${u['email'] ?? 'Belum ada'} · ${u['username'] ?? 'Belum ada'}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.labelSmall,

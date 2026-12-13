@@ -4,7 +4,7 @@ Disiapkan 2 November 2026. Pipeline hanya Android, sesuai pilihan pengguna. Tida
 
 ## 1. Upload source ke GitLab
 
-Buat project **private** di GitLab, lalu upload root proyek ini, termasuk `.gitlab-ci.yml`, `ci/`, `flutter_app/`, `ai_gateway/`, `scripts/` dan `docs/`. Contoh dari PowerShell pada root proyek (ganti URL):
+Buat project **private** di GitLab, lalu upload root proyek ini, termasuk `.gitlab-ci.yml`, `ci/`, `flutter_app/`, `scripts/` dan `docs/`. `ai_gateway/` merupakan source historis dan tidak diperlukan pipeline aktif. Contoh dari PowerShell pada root proyek (ganti URL):
 
 ```powershell
 git init -b main
@@ -30,7 +30,6 @@ Image Flutter dipatok ke `ghcr.io/cirruslabs/flutter:3.29.3` agar cocok dengan s
 |---|---|---|
 | `repository:safety` | Push/MR/tag | Cegah file secret/SDK/artifact dilacak dan tes helper CI |
 | `flutter:analyze` | Push/MR/tag | Analisis source Flutter |
-| `gateway:test` | Push/MR/tag | npm ci dan tes sintetis gateway, tanpa provider AI live |
 | `flutter:test` | Push/MR/tag | Suite notifications dan tes basic/privasi/gerakan/storage |
 | `android:debug` | Tombol manual di branch default | APK basic debug, tidak memerlukan signing release |
 | `android:release [basic/notifications]` | Diaktifkan seperti langkah 4 | APK universal dan AAB signed tiap flavor |
@@ -51,10 +50,10 @@ Buka **Settings → CI/CD → Variables**. Semua secret berikut bertipe **Variab
 | `ANDROID_STORE_PASSWORD` | Password keystore |
 | `ANDROID_KEY_PASSWORD` | Password key di dalam keystore |
 | `ANDROID_KEY_ALIAS` | Alias key |
-| `API_HOST` | Origin HTTPS backend, misalnya `https://api-fintrack.rafaelvito.online` |
-| `AI_GATEWAY_HOST` | Origin HTTPS **gateway aplikasi** yang menyediakan `/__akun/ai/*` |
+| `API_HOST` | Origin HTTPS backend; default YAML `https://dev-ifintrack.rafaelvito.online`, dapat dioverride lewat variabel GitLab |
+| `AGENT_HOST` | Default `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`; origin HTTPS agent-service yang menyediakan `/__akun/agent/*` |
 
-Endpoint wajib origin HTTPS tanpa path, query, fragment atau kredensial. `https://9router-.../v1` merupakan provider AI dan bukan gateway aplikasi. Domain HTTPS gateway produksi masih harus disediakan pemilik. APK debug/tes tetap dapat dibangun tanpa variabel release; release berhenti jelas bila variabel belum lengkap.
+Endpoint wajib origin HTTPS tanpa path, query, fragment atau kredensial. URL provider `/v1` tidak dipakai sebagai `AGENT_HOST`. Key provider hanya berada di agent-service web dan tidak dibutuhkan GitLab Android. APK debug/tes tetap dapat dibangun tanpa variabel release; release berhenti jelas bila variabel belum lengkap. Hapus variabel CI lama `AI_GATEWAY_HOST` bila pernah dibuat, lalu gunakan `AGENT_HOST`.
 
 Contoh membuat nilai base64 **di komputer sendiri**, ganti path dengan keystore Anda:
 
@@ -87,4 +86,4 @@ Referensi: [GitLab YAML](https://docs.gitlab.com/ci/yaml/), [variabel dan protek
 
 ## Hasil pemeriksaan lokal
 
-YAML berhasil diparse, keenam job memiliki script berbentuk string, kedua skrip Bash lolos bash -n, dan4tes helperCI lulus. Registry GHCR merespons200 untuk Flutter3.29.3, platformLinuxamd64, SDKAndroid di /opt/android-sdk-linux. Digest image sudah dipatok dalam YAML untuk mencegah perubahan tag diam-diam. Belum ada klaim bahwa jobGitLab selesai di runner akun Anda.
+YAML berhasil diparse dengan lima job, `AGENT_HOST` yang baru dan tanpa job gateway. Empat tes helper CI lulus. Image Flutter serta digest tetap dipatok dalam YAML. Pipeline GitLab belum dijalankan di runner akun Anda; validasi yang dilaporkan berasal dari komputer lokal.

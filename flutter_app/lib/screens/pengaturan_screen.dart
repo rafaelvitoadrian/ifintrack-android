@@ -1,6 +1,4 @@
-/// screens/pengaturan_screen.dart - Padanan pages/PengaturanPage.jsx (web):
-/// host API + test/health, info sesi + JWT, verifikasi token, host DS, host AI,
-/// bersihkan data UI.
+/// Pengaturan teknis memerlukan izin API Logging; tema tersedia bagi semua user.
 library;
 
 import 'dart:async';
@@ -31,6 +29,7 @@ class PengaturanScreen extends StatefulWidget {
 
 class _PengaturanScreenState extends State<PengaturanScreen> {
   late TextEditingController _host;
+  late TextEditingController _aiHost;
   String? _pingResult;
   bool _pingOk = false;
   String? _healthResult;
@@ -43,12 +42,12 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   void initState() {
     super.initState();
     _host = TextEditingController(text: SessionStore.instance.host);
-    // Log request terbaru (padanan log drawer web, ringkas 10 baris).
+    _aiHost = TextEditingController(text: SessionStore.instance.aiHost);
     _logSubscription = httpLog.listen((entry) {
       if (!mounted || !diagnosticsAllowed) return;
       setState(() {
         _recentLog.insert(0,
-            '${entry.method} ${entry.path} -> ${entry.status} (${entry.ms}ms)');
+            '${entry.method} ${visibleDiagnosticUrl(entry.path)} -> ${entry.status} (${entry.ms}ms)');
         if (_recentLog.length > 10)
           _recentLog.removeRange(10, _recentLog.length);
       });
@@ -59,13 +58,38 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   void dispose() {
     _logSubscription?.cancel();
     _host.dispose();
+    _aiHost.dispose();
     super.dispose();
   }
 
   Future<void> _saveHost() async {
     await SessionStore.instance.setHost(_host.text);
+    if (!mounted) return;
     _host.text = SessionStore.instance.host;
     _snack('Host disimpan.');
+  }
+
+  Future<void> _saveAiHost() async {
+    final value = _aiHost.text.trim();
+    if (value.isNotEmpty) {
+      final uri = Uri.tryParse(value);
+      if (uri == null ||
+          uri.scheme != 'https' ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty ||
+          uri.hasQuery ||
+          uri.hasFragment ||
+          (uri.path.isNotEmpty && uri.path != '/')) {
+        _snack('Isi origin HTTPS agent-service tanpa path atau key.',
+            error: true);
+        return;
+      }
+    }
+    await SessionStore.instance.setAiHost(value);
+    if (!mounted) return;
+    _aiHost.text = SessionStore.instance.aiHost;
+    _snack(
+        value.isEmpty ? 'Chatbot dinonaktifkan.' : 'Agent-service disimpan.');
   }
 
   Future<void> _testPing() async {
@@ -73,11 +97,13 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     try {
       final res = await api.ping(
           SessionStore.instance.host, SessionStore.instance.loginMode == 'v2');
+      if (!mounted) return;
       setState(() {
         _pingResult = '${res.note} (${res.ms}ms, HTTP ${res.status})';
         _pingOk = true;
       });
     } on Object catch (e) {
+      if (!mounted) return;
       setState(() {
         _pingResult = '$e';
         _pingOk = false;
@@ -91,15 +117,17 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     setState(() => _busy = 'health');
     try {
       final res = await api.health(SessionStore.instance.host);
+      if (!mounted) return;
       final status =
           res.data is Map ? '${(res.data as Map)['status'] ?? '?'}' : '?';
       setState(() {
         _healthDown = res.down;
         _healthResult =
-            'Health: HTTP ${res.status} (${res.ms}ms) — status $status. '
+            'Health: HTTP ${res.status} (${res.ms}ms), status $status. '
             '${res.down ? 'DOWN bisa berarti indikator sekunder (DB/JMS) bermasalah; endpoint lain mungkin tetap jalan.' : 'Semua indikator UP.'}';
       });
     } on Object catch (e) {
+      if (!mounted) return;
       setState(() {
         _healthResult = '$e';
         _healthDown = true;
@@ -146,7 +174,9 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Batal')),
           FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: colorExpense),
+              style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Keluar')),
         ],
@@ -162,7 +192,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(safeErrorText(message)),
+        content: Text(safeErrorText(message),
+            style: error
+                ? TextStyle(color: Theme.of(context).colorScheme.onError)
+                : null),
         backgroundColor: error ? Theme.of(context).colorScheme.error : null));
   }
 
@@ -177,8 +210,7 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     final expired = session.isLoggedIn && session.isTokenExpired;
     return ListView(padding: const EdgeInsets.all(16), children: [
       const PageHeader(
-          title: 'Pengaturan',
-          subtitle: 'Host API, sesi login, dan preferensi.'),
+          title: 'Pengaturan', subtitle: 'Tema dan preferensi aplikasi.'),
       if (diagnosticsAllowed)
         Panel(title: 'Host API', children: [
           TextField(
@@ -186,7 +218,9 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
               decoration: InputDecoration(
                   labelText: 'Base URL server',
                   suffixIcon: IconButton(
-                      icon: const Icon(Icons.save), onPressed: _saveHost))),
+                      tooltip: 'Simpan alamat server',
+                      icon: const Icon(Icons.save),
+                      onPressed: _saveHost))),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
             OutlinedButton(
@@ -207,14 +241,31 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
           Callout(tone: 'info', text: kNotes['identityIsEmail']!),
         ]),
       if (diagnosticsAllowed)
-        Panel(title: 'Gateway AI', children: [
+        Panel(title: 'Agent-service', children: [
+          TextField(
+            controller: _aiHost,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Origin agent-service',
+              hintText: Cfg.defaultAiHost,
+              helperText:
+                  'Endpoint Cloudflare chatbot web. Model dan key dikelola di server.',
+              helperMaxLines: 3,
+              suffixIcon: IconButton(
+                tooltip: 'Simpan agent-service',
+                onPressed: _saveAiHost,
+                icon: const Icon(Icons.save_outlined),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           KvList(pairs: [
             ('Host API', session.host),
-            ('Host AI (server UI)', session.aiHost),
+            ('Agent-service', session.aiHost),
           ]),
           const SizedBox(height: 8),
           Text(
-              'Gateway AI terpisah menyimpan kredensial router di server. Mode Mastra tidak digunakan.',
+              'Chat terhubung langsung ke agent-service. Riwayat dan persetujuan disimpan di server.',
               style: Theme.of(context).textTheme.bodySmall),
         ]),
       Panel(title: 'Tampilan', children: [
@@ -229,12 +280,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
           items: const [
             DropdownMenuItem(
                 value: 'light',
-                child: Text('Terang — krem & hijau (iFintract)',
-                    style: TextStyle(fontSize: 13))),
+                child: Text('Terang', style: TextStyle(fontSize: 13))),
             DropdownMenuItem(
                 value: 'dark',
-                child: Text('Gelap — navy & amber',
-                    style: TextStyle(fontSize: 13))),
+                child: Text('Gelap', style: TextStyle(fontSize: 13))),
             DropdownMenuItem(
                 value: 'system',
                 child: Text('Ikuti sistem', style: TextStyle(fontSize: 13))),
@@ -310,12 +359,15 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
         Panel(title: 'Sesi', children: [
           KvList(pairs: [
             ('Host', session.host),
-            ('Identitas', session.identity.isEmpty ? '—' : session.identity),
+            (
+              'Identitas',
+              session.identity.isEmpty ? 'Belum ada' : session.identity
+            ),
             (
               'Endpoint login',
               session.loginMode == 'v2'
-                  ? 'v2 — /api/v1/user/loginv2'
-                  : 'v1 — /api/v1/user/login'
+                  ? 'v2: /api/v1/user/loginv2'
+                  : 'v1: /api/v1/user/login'
             ),
             ('Token', session.isLoggedIn ? 'ada' : 'tidak ada'),
             (
@@ -324,17 +376,19 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   ? 'cadangan (Keystore perangkat tidak bisa dipakai)'
                   : 'terenkripsi (Android Keystore)'
             ),
-            ('Subject (sub)', '${info?['sub'] ?? '—'}'),
+            ('Subject (sub)', '${info?['sub'] ?? 'Belum ada'}'),
             (
               'Login at',
               session.loginAt > 0
                   ? fmtDateTime(
                       DateTime.fromMillisecondsSinceEpoch(session.loginAt))
-                  : '—'
+                  : 'Belum ada'
             ),
             (
               'Expires at',
-              session.expiresAt != null ? fmtDateTime(session.expiresAt) : '—'
+              session.expiresAt != null
+                  ? fmtDateTime(session.expiresAt)
+                  : 'Belum ada'
             ),
             (
               'Status',
@@ -354,30 +408,13 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   onPressed: _verifyToken,
                   child: const Text('Verifikasi token (GET /test)')),
               FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: colorExpense),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError),
                   onPressed: _logout,
                   child: const Text('Keluar')),
             ]),
           ],
-        ]),
-      if (diagnosticsAllowed)
-        Panel(title: 'Versi endpoint login', children: [
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            value: session.loginMode,
-            decoration:
-                const InputDecoration(labelText: 'Versi endpoint login'),
-            items: const [
-              DropdownMenuItem(
-                  value: 'v1', child: Text('v1 — /api/v1/user/login')),
-              DropdownMenuItem(
-                  value: 'v2', child: Text('v2 — /api/v1/user/loginv2')),
-            ],
-            onChanged: (v) {
-              if (v != null) SessionStore.instance.setLoginMode(v);
-            },
-          ),
-          Callout(tone: 'warn', text: kNotes['loginV2Caveat']!),
         ]),
       if (diagnosticsAllowed)
         Panel(title: 'Log request (10 terakhir)', children: [
@@ -398,7 +435,9 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
         ]),
       Panel(title: 'Bersihkan data UI', children: [
         FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: colorExpense),
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError),
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,

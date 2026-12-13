@@ -1,28 +1,19 @@
-# Privasi tampilan chatbot
+# Privasi chatbot v1.5
 
-Izin diagnostik adalah level View (atau lebih tinggi) fungsi `API Logging` dari profil aktif backend. Gateway membaca ulang profil setiap POST; `diagnostics` dari client tidak dipercaya. Izin memulai chat dan menulis rekening/kategori/transaksi tetap terpisah.
+Android berkomunikasi langsung dengan agent-service Cloudflare proyek web. Default origin dan kontrak dijelaskan di [CHATBOT_AGENT_SERVICE.md](CHATBOT_AGENT_SERVICE.md). Gateway v1.4 tidak dipanggil lagi.
 
-## Jalur yang dilindungi
+Config publik diperiksa tanpa token atau host backend. Sebelum memuat percakapan atau mengirim pesan/lampiran untuk pertama kali per sesi, layar persetujuan menjelaskan data yang diproses serta hostname agent-service. Batal tidak memanggil endpoint chat/threads. Persetujuan berada di memori dan terikat backend, token sesi, serta origin agent-service.
 
-- Gateway `presentation.cjs` memproyeksikan jawaban non-diagnostik: tidak mengirim traceId, usage, provider, ms, ID rekening pada daftar ringkasan, atau daftar unavailableAccounts yang berisi ID.
-- Prompt model menyatakan ID hanya boleh dipakai dalam arguments tool, tanpa metadata/JSON pada answer. Output teknis berupa JSON/kode atau istilah ID internal ditahan dengan pesan ramah; UUID diganti penanda referensi tersembunyi.
-- MCP preview memakai nama rekening dan kategori yang diperoleh prepare() dari data milik sesi. Raw JSON text content yang menduplikasi preview dihapus untuk non-diagnostik. recordId, scope dan previous internal dihapus. Nilai ID dalam arguments, fingerprint dan expiresAt tetap menjadi kontrak mesin untuk persetujuan dan eksekusi, tidak dirender.
-- Flutter memproyeksikan teks lagi tepat saat dirender dan disalin, menyaring baris ID/referensi dari approval, menutup model/detail proses untuk pengguna non-diagnostik. Pencabutan izin membersihkan riwayat diagnostik di memori; detail lama tidak dipertahankan pada layar.
-- Error backend/provider tidak pernah ditempel mentah ke bubble. Rahasia router tidak menjadi prompt maupun respons; token login hanya dipakai oleh gateway ke backend.
-- Nama dan nominal transaksi adalah isi bisnis, bukan metadata. Filter teks ini menahan pola teknis eksplisit; bukan klasifikasi sempurna terhadap semua kemungkinan rahasia yang sengaja ditulis pengguna dalam teks bebas. Jangan menyimpan password/API key dalam nama atau keterangan transaksi.
+REST/SSE terautentikasi mengirim Bearer token backend dan header `x-akun-target` melalui HTTPS, tanpa mengikuti redirect. Agent-service memverifikasi pemilik sesi/thread dan mengambil konteks keuangan melalui tools yang dibatasi server. Token/key tidak berada di body pesan atau prompt. Key provider hanya dikelola deployment server web.
 
-## Performa
+Mode awal `ask` meminta tinjauan setiap perubahan. `auto` mengizinkan penambahan otomatis; `full` juga mengizinkan edit sesuai izin. Memilih mode otomatis memerlukan konfirmasi, berlaku untuk chat ini dan usulan baru saja. Client memeriksa izin AI serta resource; server tetap menentukan akses dan status eksekusi. POST perubahan tidak dicoba ulang otomatis. Jika hasil belum pasti, pengguna memeriksa status proposal yang sama sebelum tindakan lain.
 
-Daftar bubble memakai ListView.builder agar Markdown di luar viewport dibuat sesuai kebutuhan. Riwayat tetap memiliki batas 80 pesan dan 40 item konteks yang sudah ada. Timer detail proses berhenti setelah operasi selesai. Tidak menambahkan dependency.
+Teks, judul, ringkasan proposal, pesan error dan isi clipboard menyembunyikan JSON/kode, label ID/referensi serta pola teknis eksplisit untuk semua pengguna, termasuk yang memiliki izin API Logging. Izin logging tetap mengatur akses ke rincian proses yang sudah disaring. Metadata tool tidak dirender sebagai JSON. Bagian reasoning dibuang dari stream dan riwayat, termasuk bagi pengguna diagnostik. Filter bukan klasifikasi sempurna semua rahasia dalam teks bebas; jangan menaruh password/key dalam nama atau keterangan transaksi.
 
-## Pengaturan gateway
+Riwayat pesan disimpan agent-service, bukan file lokal Flutter. Perangkat menyimpan ID thread terpilih per backend/identitas/origin, tanpa menyimpan token dalam key preferensi itu. Menu hapus chat memanggil penghapusan thread, pesan dan lampiran server sesuai kontrak web; tidak menghapus transaksi keuangan. Android hanya menampilkan maksimal80 pesan dan20 thread sekaligus.
 
-API_GATEWAY_HOST yang kosong membuat chatbot menampilkan instruksi mengisi alamat gateway di Pengaturan, tanpa mencoba request relatif. Production membutuhkan gateway HTTPS yang dikelola pemilik aplikasi. API key router hanya disimpan di konfigurasi server privat `ai_gateway/.secrets/ai.env`.
+Lampiran dipilih pengguna lewat Android Storage Access Framework, tanpa izin membaca seluruh penyimpanan. Ukuran maksimal5MB, PDF maksimal10 halaman. Foto diperiksa resolusi/jenisnya lalu diperkecil; halaman PDF scan dirender hanya bila diminta server. File PDF sementara berada di cache privat dan dibersihkan setelah proses. Server menentukan retensi lampiran; source web saat pemeriksaan menetapkan masa berlaku7 hari. Pengelola harus memastikan pembersihan server dan kebijakan retensi produksi sesuai praktik sebenarnya.
 
-## Validasi
+Dikte memakai dialog layanan suara Android. Teks masuk ke composer untuk diperiksa; tidak dikirim otomatis. Layanan pengenal suara sistem dapat memproses audio sesuai pengaturan perangkat. Aplikasi tidak menambah izin mikrofon atau notifikasi untuk fitur ini. Varian basic tetap tanpa listener dan izin notifikasi bank.
 
-`node --test ai_gateway/test/*.test.cjs`: 8 tes lulus pada data sintetis (termasuk claim diagnostics palsu ditolak, akses log dari profil diterapkan, proyeksi preview tidak mengubah argumen persetujuan). Tes Flutter tambahan `test/chat_privacy_test.dart` memeriksa proyeksi teks/label. Parent menjalankan analyze dan tes Flutter terintegrasi.
-
-## Persetujuan konteks keuangan
-
-Sebelum pesan pertama per sesi dan gateway, bottom sheet Bahasa Indonesia mengungkap data rekening/kategori/transaksi, sampel, pesan/riwayat yang dibagikan melalui gateway ke penyedia AI. Nama penyedia dan hostname tujuan ditampilkan untuk keputusan pengguna. Batal tidak melakukan request chat. Persetujuan hanya di memori dan terikat host backend + token sesi + gateway; sesi/gateway berubah memerlukan persetujuan lagi.
+Pengujian ada pada `agent_service_test.dart`, `chat_privacy_test.dart`, `chat_media_test.dart`, dan `chat_test.dart`. Kontrak dan interaksi menggunakan fixture sintetis; tidak membuktikan semua kebijakan retensi server atau hasil review Google Play.

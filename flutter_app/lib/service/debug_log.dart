@@ -1,13 +1,5 @@
-/// service/debug_log.dart - Penampung log request/response terakhir untuk
-/// mode debug.
-///
-/// Kenapa terpisah dari `http_client.dart`: stream `httpLog` hanya
-/// memancarkan event bila ada listener (`hasListener`). Dengan berlangganan
-/// sekali di awal aplikasi, semua request tercatat tanpa membuat layar
-/// tertentu harus tetap terbuka.
-///
-/// Ukuran sengaja dibatasi (40 entri) supaya memori tetap kecil walau
-/// respons besar (mis. daftar transaksi) ikut tersimpan.
+/// Berlangganan log sejak startup agar tidak bergantung pada layar yang terbuka.
+/// Riwayat dibatasi 40 entri untuk membatasi memori respons besar.
 library;
 
 import 'package:flutter/foundation.dart';

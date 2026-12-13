@@ -1,14 +1,5 @@
-/// service/http_client.dart - Padanan services/http.js (web).
-///
-/// Perbedaan dari web: tidak ada mode proxy same-origin (mobile tidak bisa
-/// memakai serve.js), jadi SEMUA request langsung ke <host><path>. CORS tidak
-/// berlaku untuk aplikasi native, jadi ini justru lebih sederhana daripada web.
-///
-/// Perilaku yang dipertahankan:
-///   - Daily Schedule: TANPA header Authorization (service itu tanpa JWT).
-///   - Log request lewat subscriber (padanan useApiLog).
-///   - Timeout terpisah baca (30s) vs tulis (240s).
-///   - Parse JSON hanya bila content-type json; teks lain diteruskan mentah.
+/// Request native langsung ke host API, tanpa proxy same-origin web.
+/// Timeout baca 30 detik dan tulis 240 detik; body non-JSON tetap berupa teks.
 library;
 
 import 'dart:async';
@@ -81,7 +72,6 @@ Uri buildUri(String path, String host, Map<String, String>? query) {
       : normalized;
   final uri = Uri.parse('$base$path');
   if (query == null || query.isEmpty) return uri;
-  // Nilai null/kosong dilewati (padanan buildQuery web).
   final filtered = <String, String>{};
   query.forEach((k, v) {
     if (v.isNotEmpty) filtered[k] = v;
@@ -115,7 +105,7 @@ Future<ApiResponse> request(
 
   Future<http.Response> send(http.Client client) {
     if (opts.bodyBytes != null && opts.boundary != null) {
-      // multipart: JANGAN set content-type manual - package menambah boundary.
+      // Package multipart menambahkan boundary ke Content-Type.
       final req = http.MultipartRequest(method, url)
         ..headers.addAll(headers)
         ..files.add(http.MultipartFile.fromBytes('file', opts.bodyBytes!,

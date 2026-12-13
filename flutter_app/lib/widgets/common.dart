@@ -1,6 +1,4 @@
-/// widgets/common.dart - Komponen UI bersama, digayakan ulang mengikuti
-/// referensi Fintrack (kartu radius besar + shadow lembut, badge pill,
-/// chip kategori, header seksi dengan aksi "Lihat semua").
+/// Komponen bersama mengikuti token warna, jarak, dan radius iFintract.
 library;
 
 import 'dart:convert' show JsonEncoder;
@@ -13,12 +11,11 @@ import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../theme.dart';
 import 'brand.dart' show BalanceBackdrop;
+import 'category_selector.dart' show categoryIcon;
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
 
 const jsonPretty = JsonEncoder.withIndent('  ');
-
-// ------------------------------------------------------------- page header ---
 
 /// Lebar maksimum konten. Di ponsel tidak berpengaruh; di tablet/BlueStacks
 /// (layar lebar) konten tetap terbaca alih-alih melar mengikuti layar.
@@ -61,7 +58,6 @@ class ContentWidth extends StatelessWidget {
   }
 }
 
-/// Header halaman: judul besar + subtitle + aksi.
 class PageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -94,6 +90,17 @@ class PageHeader extends StatelessWidget {
                   ],
                 ])),
           ]);
+          if (actions.isNotEmpty &&
+              box.maxWidth >= 340 &&
+              MediaQuery.textScalerOf(context).scale(1) <= 1.3) {
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: heading),
+                  const SizedBox(width: 12),
+                  Wrap(spacing: 8, children: actions),
+                ]);
+          }
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -107,7 +114,6 @@ class PageHeader extends StatelessWidget {
       );
 }
 
-/// Header seksi di dalam kartu: judul + aksi teks ("Lihat semua").
 class SectionHeader extends StatelessWidget {
   final String title;
   final String? actionLabel;
@@ -134,8 +140,8 @@ class SectionHeader extends StatelessWidget {
             onPressed: onAction,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(48, 48),
+              tapTargetSize: MaterialTapTargetSize.padded,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(actionLabel!, style: const TextStyle(fontSize: 12.5)),
@@ -148,9 +154,6 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------------- panel ---
-
-/// Kartu berisi (pengganti Panel web).
 class Panel extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -197,7 +200,7 @@ class Panel extends StatelessWidget {
   }
 }
 
-/// Kartu dasar Fintrack: radius 22, border halus, shadow lembut.
+/// Kartu isi dengan border; elevasi dicadangkan untuk hero dan dialog.
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -220,32 +223,36 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = isDarkMode(context);
-    final content = Container(
-      width: double.infinity,
-      padding: padding,
-      decoration: BoxDecoration(
-        color: gradient == null
-            ? (color ?? Theme.of(context).cardTheme.color)
-            : null,
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(radius),
-        border: border ??
-            Border.all(
-              color: dark
-                  ? AppColors.lineDark.withValues(alpha: 0.8)
-                  : AppColors.lineLight.withValues(alpha: 0.9),
-            ),
-        boxShadow: softShadow(context),
-      ),
-      child: child,
+    final decoration = BoxDecoration(
+      color: gradient == null
+          ? (color ?? Theme.of(context).cardTheme.color)
+          : null,
+      gradient: gradient,
+      borderRadius: BorderRadius.circular(radius),
+      border: border ??
+          Border.all(
+            color: dark
+                ? AppColors.lineDark.withValues(alpha: 0.8)
+                : AppColors.lineLight.withValues(alpha: 0.9),
+          ),
     );
-    if (onTap == null) return content;
+    if (onTap == null)
+      return Container(
+          width: double.infinity,
+          padding: padding,
+          decoration: decoration,
+          child: child);
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(radius),
-        onTap: onTap,
-        child: content,
+      child: Ink(
+        decoration: decoration,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Padding(
+              padding: padding,
+              child: SizedBox(width: double.infinity, child: child)),
+        ),
       ),
     );
   }
@@ -268,13 +275,16 @@ class HeroCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: gradient ?? kBrandGradient,
+        gradient: gradient ??
+            (isDarkMode(context) ? kHeroDarkGradient : kBrandGradient),
         borderRadius: BorderRadius.circular(AppRadius.xl),
+        border:
+            isDarkMode(context) ? Border.all(color: AppColors.lineDark) : null,
         boxShadow: [
           BoxShadow(
-            color: AppColors.green900.withValues(alpha: 0.22),
-            blurRadius: 16,
-            offset: const Offset(0, 7),
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -292,10 +302,7 @@ class HeroCard extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------------ badges ---
-
-/// Badge pill (pengganti Badge web). Nama ToneBadge agar tidak bentrok
-/// dengan widget `Badge` bawaan Material.
+/// Nama ToneBadge menghindari bentrok dengan Badge bawaan Material.
 class ToneBadge extends StatelessWidget {
   final String text;
   final String tone;
@@ -307,26 +314,32 @@ class ToneBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = toneColor(context, tone);
+    final background = solid
+        ? color
+        : Color.alphaBlend(
+            toneSoft(context, tone), Theme.of(context).cardTheme.color!);
+    final foreground = readableTextColor(context, solid ? Colors.white : color,
+        background: background);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
-        color: solid ? color : toneSoft(context, tone),
+        color: background,
         borderRadius: BorderRadius.circular(AppRadius.pill),
         border: solid ? null : Border.all(color: color.withValues(alpha: 0.28)),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[
-          Icon(icon, size: 11, color: solid ? Colors.white : color),
+          Icon(icon, size: 11, color: foreground),
           const SizedBox(width: 4),
         ],
         Text(
           text,
           style: TextStyle(
-            fontFamily: 'Poppins',
+            fontFamily: AppTypography.family,
             fontSize: 10.5,
             height: 1.3,
             fontWeight: FontWeight.w600,
-            color: solid ? Colors.white : color,
+            color: foreground,
           ),
         ),
       ]),
@@ -334,7 +347,6 @@ class ToneBadge extends StatelessWidget {
   }
 }
 
-/// Chip arah transaksi: CREDIT hijau / DEBIT merah.
 class DirectionBadge extends StatelessWidget {
   final Object? value;
   final bool compact;
@@ -356,7 +368,6 @@ class DirectionBadge extends StatelessWidget {
   }
 }
 
-/// Chip kategori bulat berwarna (gaya showcase Fintrack).
 class CategoryChip extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -391,7 +402,11 @@ class CategoryChip extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: selected ? Border.all(color: c, width: 1.6) : null,
             ),
-            child: Icon(icon, size: 22, color: selected ? Colors.white : c),
+            child: Icon(icon,
+                size: 22,
+                color: selected
+                    ? readableTextColor(context, Colors.white, background: c)
+                    : c),
           ),
           const SizedBox(height: 6),
           Text(
@@ -400,7 +415,7 @@ class CategoryChip extends StatelessWidget {
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: selected ? c : null,
+                  color: selected ? readableTextColor(context, c) : null,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
           ),
@@ -409,8 +424,6 @@ class CategoryChip extends StatelessWidget {
     );
   }
 }
-
-// ----------------------------------------------------------------- callout ---
 
 class Callout extends StatelessWidget {
   final String tone;
@@ -450,7 +463,7 @@ class Callout extends StatelessWidget {
         const SizedBox(width: 9),
         Expanded(
           child: Text(
-            text,
+            '${visibleDiagnosticValue(text)}',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: isDarkMode(context)
                       ? AppColors.textDark
@@ -463,8 +476,6 @@ class Callout extends StatelessWidget {
     );
   }
 }
-
-// ------------------------------------------------------------- empty/error ---
 
 class EmptyState extends StatelessWidget {
   final String text;
@@ -553,7 +564,6 @@ class ErrorBlock extends StatelessWidget {
   }
 }
 
-/// Loading / error / konten.
 class WithLoading extends StatelessWidget {
   final bool loading;
   final Object? error;
@@ -595,9 +605,6 @@ class WithLoading extends StatelessWidget {
   }
 }
 
-// --------------------------------------------------------------- data views ---
-
-/// Pasangan key-value monospace.
 class KvList extends StatelessWidget {
   final List<(String, Object?)> pairs;
   final bool dense;
@@ -611,7 +618,8 @@ class KvList extends StatelessWidget {
   Widget _buildAuthorized(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final visible = pairs
-        .where((pair) => diagnosticsAllowed || !isDiagnosticLabel(pair.$1))
+        .where((pair) =>
+            !isDiagnosticLabel(pair.$1) && !isInternalIdentifier(pair.$1))
         .toList();
     return Column(
       children: [
@@ -631,10 +639,10 @@ class KvList extends StatelessWidget {
             Expanded(
               child: SelectableText(
                 visible[i].$2 == null || '${visible[i].$2}'.isEmpty
-                    ? '—'
+                    ? 'Belum ada'
                     : '${visible[i].$2}',
                 style: TextStyle(
-                  fontFamily: 'Poppins',
+                  fontFamily: AppTypography.family,
                   fontSize: 12.5,
                   height: 1.45,
                   fontWeight: FontWeight.w500,
@@ -662,9 +670,9 @@ class JsonViewer extends StatelessWidget {
     if (!diagnosticsAllowed) return const SizedBox.shrink();
     String text;
     try {
-      text = jsonPretty.convert(value);
+      text = jsonPretty.convert(visibleDiagnosticValue(value));
     } catch (_) {
-      text = '$value';
+      text = 'Rincian belum dapat ditampilkan.';
     }
     return Container(
       width: double.infinity,
@@ -694,10 +702,7 @@ class JsonViewer extends StatelessWidget {
   }
 }
 
-/// Raw JSON yang HANYA tampil saat mode debug aktif.
-///
-/// Dipakai di seluruh dialog detail supaya tidak perlu mengubah tata letak
-/// layar: saat mode debug mati widget ini nol biaya (SizedBox kosong).
+/// Raw JSON memerlukan izin API Logging dan preferensi debug aktif.
 class RawJsonSection extends StatelessWidget {
   final Object? value;
   final String label;
@@ -743,7 +748,6 @@ class RawJsonSection extends StatelessWidget {
   }
 }
 
-/// Kartu metrik ringkas (pengganti StatTile web).
 class StatTile extends StatelessWidget {
   final String label;
   final String value;
@@ -784,19 +788,14 @@ class StatTile extends StatelessWidget {
             ),
         ]),
         const SizedBox(height: 8),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            maxLines: 1,
-            style: TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: c,
-            ),
+        Text(
+          value,
+          style: TextStyle(
+            fontFamily: AppTypography.family,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+            color: c,
           ),
         ),
         if (delta != null) ...[
@@ -810,14 +809,15 @@ class StatTile extends StatelessWidget {
               color: deltaPositive ? AppColors.income : AppColors.expense,
             ),
             const SizedBox(width: 2),
-            Text(
+            Flexible(
+                child: Text(
               delta!,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w500,
-                color: deltaPositive ? AppColors.income : AppColors.expense,
+                color: toneColor(context, deltaPositive ? 'income' : 'expense'),
               ),
-            ),
+            )),
           ]),
         ],
       ]),
@@ -825,7 +825,6 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// Baris transaksi bergaya showcase: avatar chip + nama + nominal berwarna.
 class TransactionTile extends StatelessWidget {
   final Map<String, dynamic> row;
   final VoidCallback? onTap;
@@ -843,17 +842,42 @@ class TransactionTile extends StatelessWidget {
     final cat =
         hasCategory ? '${row['category']['category_name']}' : 'Tanpa kategori';
     final nominal = toNum(row['nominal']) ?? 0;
-    final color = isIncome ? AppColors.income : AppColors.expense;
-    // Tanpa kategori: pakai warna arah (hijau/merah), bukan warna acak, supaya
-    // daftar tidak penuh satu warna dan arah transaksi langsung terbaca.
-    final chipColor = hasCategory ? AppColors.chipFor(cat) : color;
+    final color = toneColor(context, isIncome ? 'income' : 'expense');
+    // Tanpa kategori, warna arah menggantikan warna kategori yang tidak tersedia.
+    final chipColor = color;
+
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 3),
+        Text(
+            showDate && row['transactionDate'] != null
+                ? '$cat · ${fmtDateTime(row['transactionDate'])}'
+                : cat,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+    final amountText =
+        '${isIncome ? '+' : '−'}${fmtMoney(nominal.abs(), wrap: true)}';
+    final amount = Text(amountText,
+        style: TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w700,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()]));
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(children: [
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Container(
             width: 42,
             height: 42,
@@ -863,51 +887,43 @@ class TransactionTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(13),
             ),
             child: Icon(
-              isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
+              categoryIcon(cat, income: isIncome),
               size: 19,
               color: chipColor,
             ),
           ),
           const SizedBox(width: 11),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                showDate && row['transactionDate'] != null
-                    ? '$cat · ${fmtDateTime(row['transactionDate'])}'
-                    : cat,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-              child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                      '${isIncome ? '+' : '−'}${fmtMoney(nominal.abs())}',
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: color)))),
+          Expanded(child: LayoutBuilder(builder: (context, box) {
+            final amountMeasure = TextPainter(
+                text: TextSpan(
+                    text: amountText,
+                    style: const TextStyle(
+                        fontFamily: AppTypography.family,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700)),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context))
+              ..layout();
+            final inline = box.maxWidth >= 220 &&
+                amountMeasure.width <= box.maxWidth * .48;
+            amountMeasure.dispose();
+            if (inline) {
+              return Row(children: [
+                Expanded(child: heading),
+                const SizedBox(width: 12),
+                Flexible(child: amount)
+              ]);
+            }
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [heading, const SizedBox(height: 6), amount]);
+          })),
         ]),
       ),
     );
   }
 }
 
-/// Chip filter horizontal (semua/tertentu).
 class FilterChips extends StatelessWidget {
   final List<String> options;
   final String selected;
@@ -938,7 +954,7 @@ class FilterChips extends StatelessWidget {
               backgroundColor: Colors.transparent,
               selectedColor: primary,
               labelStyle: TextStyle(
-                fontFamily: 'Poppins',
+                fontFamily: AppTypography.family,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
                 color: selected == o
@@ -957,7 +973,6 @@ class FilterChips extends StatelessWidget {
   }
 }
 
-/// Kartu info ringkas dengan ikon (gaya showcase "Saldo Akhir").
 class InfoTile extends StatelessWidget {
   final String label;
   final String value;
@@ -973,29 +988,36 @@ class InfoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final background = Color.alphaBlend(
+        color.withValues(alpha: isDarkMode(context) ? 0.16 : 0.10),
+        Theme.of(context).cardTheme.color!);
+    final foreground =
+        readableTextColor(context, color, background: background);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDarkMode(context) ? 0.16 : 0.10),
+        color: background,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
       child: Row(children: [
-        Icon(icon, size: 18, color: color),
+        Icon(icon, size: 18, color: foreground),
         const SizedBox(width: 9),
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: Theme.of(context).textTheme.labelSmall),
+            Text(label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: readableTextColor(
+                        context, Theme.of(context).colorScheme.onSurfaceVariant,
+                        background: background))),
             const SizedBox(height: 1),
             Text(
               value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: 'Poppins',
+                fontFamily: AppTypography.family,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: color,
+                color: foreground,
               ),
             ),
           ]),

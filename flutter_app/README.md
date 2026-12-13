@@ -1,10 +1,18 @@
-# iFintract v1.4.0 — mulai di Windows
+# iFintract v1.5.0: mulai di Windows
+
+Redesain 2 Desember 2026 mengikuti `stitch_ifintrack_redesain.zip`: tipografi Plus Jakarta Sans lokal, tema krem/hijau dan navy/amber, beranda dengan aksi cepat, kartu kantong serta ringkasan transaksi/laporan baru. Keputusan desain dan bukti pengujian ada di [catatan redesain Stitch](../docs/STITCH_REDESIGN.md).
+
+Pembaruan tampilan menyembunyikan seluruh ID teknis pada detail, dialog, Tebby dan log, termasuk ketika debug aktif. Profil izin dipilih berdasarkan nama. Bukti interaksi dan tes tersedia di [catatan tampilan tanpa ID](../docs/HIDDEN_IDENTIFIERS.md).
+
+Chatbot mengikuti Tebby dari proyek web dan memakai agent-service Cloudflare langsung. Lihat [kontrak, fitur, migrasi dan verifikasi](../docs/CHATBOT_AGENT_SERVICE.md). APK release tidak mengizinkan cleartext HTTP.
+
+Pengaturan teknis hanya menyediakan origin agent-service bagi akun berizin API Logging. Model dan key diatur pada deployment agent-service proyek web. Riwayat percakapan tersimpan di server dan memiliki menu ubah nama/hapus.
 
 Source aktif aplikasi ada di folder Flutter ini. SDK lokal: `../.local-sdk/flutter`, Android SDK Windows sesuai `android/local.properties`. Jalankan `../scripts/configure-windows.ps1` dari folder ini atau `./scripts/configure-windows.ps1` dari root proyek.
 
 Panduan utama: [source code](../docs/SOURCE_CODE.md), [environment dan SDK Windows](../docs/ENVIRONMENT_WINDOWS.md), [audit UI](../docs/UI_PERFORMANCE_AUDIT.md), [diagnostik berdasarkan izin](../docs/DIAGNOSTICS_PRIVACY.md), [privasi chatbot](../docs/CHAT_PRIVACY.md), [Google Play](../docs/GOOGLE_PLAY.md), [draft listing](../docs/STORE_LISTING_DRAFT.md).
 
-Release menggunakan backend HTTPS; `AI_GATEWAY_HOST` default kosong sampai gateway HTTPS produksi diisi. APK lokal dapat memakai LAN dengan opt-in cleartext. API key provider tetap di gateway privat. Petunjuk versi lama di bawah menjelaskan riwayat pengembangan; untuk build/rilis sekarang ikuti dokumen environment dan Google Play di atas.
+Release menggunakan backend HTTPS dan `AGENT_HOST=https://akunkeuangan-finance-agent.bloksbgt.workers.dev`. Agent-service harus mengizinkan backend yang digunakan. Gateway lokal port3001 tidak diperlukan. Petunjuk gateway versi lama di bawah merupakan riwayat pengembangan.
 # iFintract — Android / Flutter
 
 Versi 1.3.2 memiliki dua flavor yang dapat dipasang bersamaan:
@@ -36,7 +44,7 @@ Beranda, transaksi, kantong, analitik, kategori, manajemen user, pengaturan, dan
 
 Login memakai `/api/v1/user/loginv2`, kemudian memuat `/api/v2/user/fetchAuthorizedPermissionProfiles`. Pemetaan fungsi dan level View / Initiate / Approve sama dengan `akunkeuangan-web-react/src/utils/permissions.js`. Menu mengikuti izin baca; request tulis diperiksa lagi di HTTP client. Izin yang gagal dimuat tidak membuka akses. Backend tetap menjadi otoritas izin.
 
-Respons akun, kategori, transaksi, dan user dinormalisasi dari DTO flat/nested. Lifecycle mengirim `activationType: {identActivationType}`. Update user mempertahankan permission profile terbaru dan tidak mengirim password. Form pembuatan user menerima referensi ID profile yang sudah ada.
+Respons akun, kategori, transaksi, dan user dinormalisasi dari DTO flat/nested. Lifecycle mengirim `activationType: {identActivationType}`. Update user mempertahankan permission profile terbaru dan tidak mengirim password. Form pembuatan user memakai pilihan nama profil izin yang tersedia; referensi internalnya tetap dikirim melalui API.
 
 ## Build dan verifikasi
 
@@ -52,10 +60,10 @@ flutter build apk --release --flavor notifications --split-per-abi
 
 APK berada di `build/app/outputs/flutter-apk/`. Pilih `arm64-v8a` untuk kebanyakan hape modern, `armeabi-v7a` untuk Android 32-bit, dan `x86_64` untuk BlueStacks x64. Salinan hasil build sesi ini disediakan di `../dist/`.
 
-Host bawaan: `http://192.168.100.210:9090`. Host dapat diganti pada login/pengaturan, atau saat build:
+Host bawaan: `https://dev-ifintrack.rafaelvito.online`. Host dapat diganti pada login/pengaturan yang diizinkan, atau saat build. Token dihapus ketika origin backend berubah. Instalasi yang masih memakai default HTTPS lama bermigrasi ke default baru dan perlu login ulang; host kustom dipertahankan.
 
 ```sh
-flutter build apk --release --flavor basic --split-per-abi --dart-define=API_HOST=http://alamat-server:9090
+flutter build apk --release --flavor basic --split-per-abi --dart-define=API_HOST=https://dev-ifintrack.rafaelvito.online
 ```
 
 Probe API baca saja (kredensial melalui environment, tidak dicetak):
@@ -70,7 +78,7 @@ IFINTRACK_TEST_HOST=http://alamat-server:9090 IFINTRACK_TEST_USER=nama IFINTRACK
 - Request baca bersamaan digabung; cache transaksi/kategori dibatasi enam kantong dan TTL 60 detik. Invalidasi menolak hasil lama yang tiba terlambat.
 - Refresh mempertahankan pilihan kantong; cache dan snapshot dibatasi per host/identitas/sesi.
 - Penyimpanan dibaca sekali dan penulisan diserialkan agar snapshot tidak saling menimpa.
-- Hanya dua font lokal Poppins, tanpa gambar dekoratif jaringan. Logo dan latar kartu saldo adalah vektor. Release menghapus resource/ikon yang tidak dipakai.
+- Plus Jakarta Sans lokal mengikuti referensi redesain; berkas Poppins lama tetap tersedia untuk pengujian kompatibilitas. Logo dan latar kartu saldo adalah vektor tanpa gambar dekoratif jaringan. Release menghapus resource/ikon yang tidak dipakai.
 - Layout mempertimbangkan safe area, lebar kecil, landscape, nama panjang, nominal besar, dan teks aksesibilitas. Background saldo mengikuti seluruh ukuran kartu.
 - Log membatasi payload, menyamarkan credential, dan hanya menyimpan body saat debug aktif. Sesi kedaluwarsa/401 kembali ke login.
 
@@ -120,9 +128,9 @@ memverifikasi enkripsi, pembukaan ulang, scope pemilik, deduplikasi, dan status
 pengiriman yang persisten. Notifikasi bank sebenarnya tetap perlu diuji pada
 ponsel yang terpasang aplikasi bank tersebut.
 
-`test/mobile_contract_test.dart` mencakup permission, DTO, lifecycle, penyimpanan, request cache, UTF-8, redaksi log, serta tab/halaman mobile pada lebar 320/360/412/800, tema terang/gelap, dan skala teks 1/1.8. Data keuangan dalam tes layout adalah fixture buatan. Pemeriksaan visual dilakukan pada BlueStacks.
+`test/mobile_contract_test.dart` mencakup permission, DTO, lifecycle, penyimpanan, request cache, UTF-8, redaksi log, serta tab/halaman mobile pada lebar 320/360/412/600/800/1024, tema terang/gelap, dan skala teks 1/2. `test/antislop_ui_test.dart` memeriksa kontras, login, pengaturan, validasi gateway dan kontrol kartu melalui keyboard. Data keuangan dalam tes layout adalah fixture buatan. Audit terbaru memakai renderer Flutter Windows; riwayat pemeriksaan BlueStacks ada dalam laporan QA sebelumnya.
 
-Koneksi native langsung ke backend; gateway AI tetap berada pada server UI web. Aplikasi tetap memerlukan backend yang terjangkau.
+Koneksi native langsung ke backend. Gateway AI lokal ada di `../ai_gateway/`, menggunakan provider `https://router-v2.rafaelvito.online/v1` dan alias `iFintrack`. API key hanya disimpan dalam `ai_gateway/.secrets/ai.env`; lihat `../ai_gateway/ai.env.example`. Aplikasi tetap memerlukan backend dan gateway yang terjangkau.
 
 
 Varian QA menggunakan package terpisah sehingga dapat diuji saat kunci APK lama tidak tersedia:

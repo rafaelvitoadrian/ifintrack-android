@@ -97,8 +97,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _routePage(String route) => switch (route) {
-        'dashboard' =>
-          DashboardScreen(onViewTransactions: () => setState(() => _tab = 1)),
+        'dashboard' => DashboardScreen(
+            onViewTransactions: AccessStore.instance.canRoute('transaksi')
+                ? () => setState(() => _tab = 1)
+                : null,
+            onViewAccounts: AccessStore.instance.canRoute('akun')
+                ? () => setState(() => _tab = 2)
+                : null,
+            onViewReport: AccessStore.instance.canRoute('report')
+                ? () => setState(() => _tab = 3)
+                : null),
         'transaksi' => const TransaksiScreen(),
         'akun' => const AccountScreen(),
         'report' => const ReportScreen(),
@@ -114,7 +122,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _pages.putIfAbsent(_tab, () => _routePage(_tabs[_tab].route));
     final compact = MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    final primary = Theme.of(context).colorScheme.primary;
     return PopScope(
       canPop: _route == null && _tab == tabs.first,
       onPopInvokedWithResult: (didPop, _) {
@@ -137,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: _route != null
               ? Text(PAGE_TITLES[_route] ?? '',
                   maxLines: 1, overflow: TextOverflow.ellipsis)
-              : compact
+              : MediaQuery.sizeOf(context).width < 600
                   ? const IfinMark(size: 32)
                   : const IfinWordmark(markSize: 30),
           actions: [
@@ -168,7 +175,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: TextButton.icon(
                           style: TextButton.styleFrom(
-                              backgroundColor: primary.withValues(alpha: .08),
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer,
+                              shape: const StadiumBorder(),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 10),
                               minimumSize: const Size(48, 44)),
@@ -190,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tooltip: 'Tanya AI',
                   onPressed: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const AiScreen())),
-                  icon: const Icon(Icons.auto_awesome_outlined)),
+                  icon: const Icon(Icons.smart_toy_outlined)),
           ],
         ),
         drawer: Drawer(
@@ -264,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         constraints:
                             const BoxConstraints(maxWidth: kContentMaxWidth),
                         child: NavigationBar(
-                            height: 70,
+                            height: 76,
                             selectedIndex: tabs.indexOf(_tab),
                             labelBehavior: compact
                                 ? NavigationDestinationLabelBehavior
@@ -376,7 +386,7 @@ class _MoreScreen extends StatelessWidget {
                     minLeadingWidth: 44,
                     horizontalTitleGap: 16,
                     leading: const MenuIcon(
-                        icon: Icons.auto_awesome_rounded,
+                        icon: Icons.chat_bubble_outline_rounded,
                         color: Color(0xFF7A5AF8)),
                     title: const Text('Tanya AI'),
                     trailing: const Icon(Icons.chevron_right_rounded),

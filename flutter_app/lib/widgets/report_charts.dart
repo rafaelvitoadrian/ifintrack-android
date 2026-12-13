@@ -5,8 +5,10 @@ import '../theme.dart';
 import '../util/format.dart';
 import '../util/report_model.dart';
 
-Color reportCategoryColor(int index) =>
-    AppColors.chips[index % AppColors.chips.length];
+Color reportCategoryColor(int index, {BuildContext? context}) {
+  final color = AppColors.chips[index % AppColors.chips.length];
+  return context == null ? color : readableTextColor(context, color);
+}
 
 class ReportDonut extends StatelessWidget {
   final List<ReportCategory> categories;
@@ -38,7 +40,10 @@ class ReportDonut extends StatelessWidget {
                       Positioned.fill(
                           child: CustomPaint(
                               painter: _DonutPainter(
-                                  values, Theme.of(context).dividerColor))),
+                                  values, Theme.of(context).cardTheme.color!, [
+                        for (var i = 0; i < values.length; i++)
+                          reportCategoryColor(i, context: context)
+                      ]))),
                       SizedBox(
                           width: 112,
                           child:
@@ -59,7 +64,8 @@ class ReportDonut extends StatelessWidget {
 class _DonutPainter extends CustomPainter {
   final List<double> values;
   final Color emptyColor;
-  _DonutPainter(this.values, this.emptyColor);
+  final List<Color> colors;
+  _DonutPainter(this.values, this.emptyColor, this.colors);
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Rect.fromCenter(
@@ -76,14 +82,16 @@ class _DonutPainter extends CustomPainter {
     for (var i = 0; i < values.length; i++) {
       final sweep = values[i] / total * math.pi * 2;
       canvas.drawArc(rect, angle, math.max(0, sweep - 0.025), false,
-          paint..color = reportCategoryColor(i));
+          paint..color = colors[i]);
       angle += sweep;
     }
   }
 
   @override
   bool shouldRepaint(covariant _DonutPainter old) =>
-      old.values != values || old.emptyColor != emptyColor;
+      old.values != values ||
+      old.emptyColor != emptyColor ||
+      old.colors != colors;
 }
 
 class ReportTrend extends StatelessWidget {
@@ -104,12 +112,14 @@ class ReportTrend extends StatelessWidget {
             direction == null
                 ? math.max(b.income, b.expense).toDouble()
                 : b.value(direction!).toDouble()));
+    final incomeColor = toneColor(context, 'income');
+    final expenseColor = toneColor(context, 'expense');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 16, runSpacing: 6, children: [
         if (direction == null || direction == 1)
-          const _Legend(color: AppColors.income, label: 'Pemasukan'),
+          _Legend(color: incomeColor, label: 'Pemasukan'),
         if (direction == null || direction == 2)
-          const _Legend(color: AppColors.expense, label: 'Pengeluaran'),
+          _Legend(color: expenseColor, label: 'Pengeluaran'),
       ]),
       const SizedBox(height: 12),
       Text('Skala maksimum ${compactMoney(maximum)}',
@@ -136,13 +146,11 @@ class ReportTrend extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   if (direction == null || direction == 1)
-                                    _bar(bucket.income, maximum,
-                                        AppColors.income),
+                                    _bar(bucket.income, maximum, incomeColor),
                                   if (direction == null)
                                     const SizedBox(width: 4),
                                   if (direction == null || direction == 2)
-                                    _bar(bucket.expense, maximum,
-                                        AppColors.expense),
+                                    _bar(bucket.expense, maximum, expenseColor),
                                 ])),
                       ),
                     ),

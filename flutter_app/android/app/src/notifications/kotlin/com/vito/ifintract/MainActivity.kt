@@ -13,11 +13,13 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity() {
+    private var chatMedia: ChatMediaBridge? = null
     private val main = Handler(Looper.getMainLooper())
     private var notificationPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        chatMedia = ChatMediaBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         val context = applicationContext
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "ifintrack/bank_notification_events")
             .setStreamHandler(object : EventChannel.StreamHandler {
@@ -92,6 +94,10 @@ class MainActivity: FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleOpenIntent(intent) }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (chatMedia?.onActivityResult(requestCode, resultCode, data) != true) super.onActivityResult(requestCode, resultCode, data)
+    }
+    override fun onDestroy() { chatMedia?.close(); super.onDestroy() }
     override fun onResume() { super.onResume(); BankNotificationRuntime.foreground = true; BankNotificationRuntime.emit("status") }
     override fun onPause() { BankNotificationRuntime.foreground = false; super.onPause() }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

@@ -1,10 +1,4 @@
-/// service/api.dart - Padanan services/api.js (web): endpoint wrapper
-/// akun/kategori/transaksi/user/audit/upload/integration/daily-schedule.
-/// TIDAK ADA endpoint yang dibuat/diubah. Perilaku khusus backend dipertahankan:
-///   - GET by-id bisa membalas 200 dengan body kosong -> dianggap null.
-///   - freshRecord sebelum update: identRevision dari list bisa basi.
-///   - Login form-urlencoded (controller @RequestParam), bukan JSON.
-///   - DELETE user: hanya revisi future-ready; master selalu 500.
+/// Adapter endpoint backend untuk mobile, mengikuti kontrak payload web React.
 library;
 
 import '../config.dart';
@@ -14,15 +8,14 @@ import 'http_client.dart';
 import 'payload.dart' show akunCreate, akunUpdate, userCreate, userUpdate;
 import 'session_store.dart';
 
-/// Server membalas body KOSONG saat GET by-id tidak menemukan record.
-/// Perlakukan sebagai "tidak ada", bukan objek kosong yang membingungkan.
+/// GET by-id dapat membalas body kosong untuk record yang tidak ditemukan.
 Object? _fetchOrNull(Object? d) {
   if (d == null || d == '') return null;
   if (d is Map && d.isEmpty) return null;
   return d;
 }
 
-/// Baris paling segar dari server; WAJIB sebelum update.
+/// Revision dari daftar dapat basi; ambil detail terbaru sebelum update.
 Future<Map<String, dynamic>> _freshRecord(String path, String label,
     [RequestOpts? opts]) async {
   final res = await get(path, opts);
@@ -35,12 +28,7 @@ Future<Map<String, dynamic>> _freshRecord(String path, String label,
 Map<String, dynamic> _asMap(Object? d) =>
     d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
 
-/// Ambil isi payload dari semua bentuk respons yang pernah diamati:
-///   {data:[...]}, {data:{...}}, {data:null}, [...], {...}, "" (kosong).
-///
-/// Deployment backend berbeda membungkus hasil dengan cara berbeda (kadang
-/// ada `data`, kadang array langsung, kadang objek tunggal). Semua bentuk
-/// diterima supaya layar tidak kosong hanya karena perbedaan amplop.
+/// Deployment backend mengembalikan data langsung atau dibungkus field data.
 Object? _unwrap(Object? d) {
   if (d is Map) {
     if (d.containsKey('data')) return d['data'];
@@ -65,9 +53,7 @@ List<Map<String, dynamic>> _asRows(Object? d) {
 class Api {
   Api();
 
-  // ---------------- Auth ----------------
-
-  /// SecurityController memakai @RequestParam -> WAJIB form-urlencoded.
+  /// SecurityController menerima form-urlencoded melalui @RequestParam.
   Future<({String token, String? authorization})> login(
       String host, String identity, String password, bool useV2) async {
     final res = await post(
@@ -145,8 +131,6 @@ class Api {
   Future<ApiResponse> whoami([RequestOpts? opts]) =>
       get(Cfg.akunTest, RequestOpts(raw: true));
 
-  // ---------------- Akun ----------------
-
   Future<List<Map<String, dynamic>>> listAkun([RequestOpts? opts]) async {
     try {
       final res = await get(Cfg.akunList, opts);
@@ -188,8 +172,6 @@ class Api {
           RequestOpts(
               json: akunUpdate(record, values), timeoutMs: Cfg.writeTimeoutMs));
 
-  // ---------------- Kategori ----------------
-
   Future<List<Map<String, dynamic>>> listKategori(String idAkun,
       [RequestOpts? opts]) async {
     final res =
@@ -212,8 +194,6 @@ class Api {
   Future<ApiResponse> updateKategori(Map<String, dynamic> payload,
           [RequestOpts? opts]) =>
       put(Cfg.categoryBase, RequestOpts(json: payload));
-
-  // ---------------- Transaksi ----------------
 
   Future<List<Map<String, dynamic>>> listTransaksi(String idAkun,
       [RequestOpts? opts]) async {
@@ -239,20 +219,12 @@ class Api {
       put(Cfg.transaksiBase,
           RequestOpts(json: payload, timeoutMs: Cfg.writeTimeoutMs));
 
-  // ---------------- User (v2) ----------------
-
   Future<List<Map<String, dynamic>>> listUsers([RequestOpts? opts]) async {
     final res = await get(Cfg.userList, opts);
     return _asRows(res.data).map(_normalizeUser).toList(growable: false);
   }
 
-  /// Normalisasi baris user.
-  ///
-  /// GET /api/v2/user pada deployment ini membalas `id: null` dan `ident: 0`
-  /// untuk SEMUA user; identitas aslinya hanya ada di
-  /// `lifecycleEntity.identEntity`. Tanpa normalisasi ini, seluruh aksi user
-  /// (detail, ubah, hapus) memakai id kosong dan header Daily Schedule tidak
-  /// bisa dibuat.
+  /// Sebagian respons menaruh ID user hanya pada lifecycleEntity.identEntity.
   static Map<String, dynamic> _normalizeUser(Map<String, dynamic> row) =>
       normalizeUser(row);
 
@@ -271,7 +243,7 @@ class Api {
       post(Cfg.userList,
           RequestOpts(json: userCreate(values), timeoutMs: Cfg.writeTimeoutMs));
 
-  /// updateUser MEMBAHUKA password lama - pemanggil wajib konfirmasi dulu.
+  /// Perubahan password memakai endpoint terpisah dan tidak ikut update profil.
   Future<ApiResponse> updateUser(
           Map<String, dynamic> record, Map<String, dynamic> values,
           [RequestOpts? opts]) =>
@@ -280,8 +252,7 @@ class Api {
           RequestOpts(
               json: userUpdate(record, values), timeoutMs: Cfg.writeTimeoutMs));
 
-  /// DELETE user: hanya revisi future-ready yang bisa dihapus; master selalu 500.
-  /// Coba master dulu, lalu revisi yang menunjuk master itu.
+  /// Jika master gagal dihapus, cari revisi future-ready yang menunjuk master itu.
   Future<ApiResponse> deleteUser(String id, [RequestOpts? opts]) async {
     final master =
         await freshUser(id, opts).catchError((_) => <String, dynamic>{});
@@ -326,36 +297,13 @@ class Api {
     );
   }
 
-  // ---------------- AI drawer (gateway di server UI) ----------------
-
-  /// Padanan AiDrawer: POST <gateway>/chat dengan {target, token, question,
-  /// history}. API key tidak pernah ada di client; token hanya diteruskan ke
-  /// server UI milik user sendiri.
+  /// Public agent metadata never contains provider credentials.
   Future<ApiResponse> aiConfig() async {
     final res = await get(
         '${Cfg.aiPrefix}/config',
         RequestOpts(
             host: SessionStore.instance.aiHost, auth: false, timeoutMs: 15000));
     return res;
-  }
-
-  Future<ApiResponse> aiChat({
-    required String question,
-    required List<Map<String, String>> history,
-  }) {
-    final session = SessionStore.instance;
-    return post(
-        '${Cfg.aiPrefix}/chat',
-        RequestOpts(
-            host: session.aiHost,
-            auth: false,
-            timeoutMs: 120000,
-            json: {
-              'target': session.host,
-              'token': session.token,
-              'question': question,
-              'history': history,
-            }));
   }
 }
 

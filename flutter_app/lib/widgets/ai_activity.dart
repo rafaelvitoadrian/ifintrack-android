@@ -52,7 +52,7 @@ class AiActivity extends ChangeNotifier {
   String get transcript => [
         visibleAiText(label, diagnostics: AccessStore.instance.can('log')),
         ...steps.map((s) =>
-            '${visibleAiText(s.label, diagnostics: AccessStore.instance.can('log'))}${AccessStore.instance.can('log') ? '\n${s.detail}' : ''}'),
+            '${visibleAiText(s.label, diagnostics: AccessStore.instance.can('log'))}${AccessStore.instance.can('log') ? '\n${visibleAiText(s.detail, diagnostics: true)}' : ''}'),
         if (model != null && AccessStore.instance.can('log')) 'Model: $model'
       ].join('\n\n');
   static String duration(Duration d) => d.inSeconds < 60
@@ -78,7 +78,7 @@ class AiActivityButton extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(
                 activity.status == 'running'
-                    ? Icons.auto_awesome_rounded
+                    ? Icons.hourglass_top_rounded
                     : Icons.history_rounded,
                 size: 17),
             const SizedBox(width: 8),
@@ -193,7 +193,9 @@ class _AiActivitySheetState extends State<AiActivitySheet> {
                                                 AccessStore.instance
                                                     .can('log')) ...[
                                               const SizedBox(height: 8),
-                                              SelectableText(step.detail,
+                                              SelectableText(
+                                                  visibleAiText(step.detail,
+                                                      diagnostics: true),
                                                   style: Theme.of(context)
                                                       .textTheme
                                                       .bodySmall)

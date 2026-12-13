@@ -1,10 +1,5 @@
-/// store/app_store.dart - Gabungan padanan accountsStore.js (cache daftar
-/// akun TTL 60 detik + pemilih akun aktif) dan tab akun per "workspace".
-///
-/// Perbedaan desain dari web: web memakai tab ala browser (maks 12, tiap tab
-/// punya akun aktif sendiri). Di mobile pola tab tidak natural, jadi dipakai
-/// SATU akun aktif global yang dipilih lewat AccountPicker - perilaku gate
-/// ("jangan pilih akun diam-diam") dipertahankan persis.
+/// Cache akun memiliki TTL 60 detik dan satu kantong aktif untuk seluruh mobile.
+/// Pengguna memilih kantong sendiri; akun pertama tidak diaktifkan otomatis.
 library;
 
 import 'dart:convert' show jsonDecode, jsonEncode;
@@ -145,14 +140,7 @@ class AppStore extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  // ---------------------------------------------------------------------------
-  // Persistensi kantong aktif.
-  //
-  // Disimpan bersama snapshot barisnya. Alasan: endpoint daftar akun bisa
-  // membalas HTTP 500 sementara GET by-id tetap normal. Tanpa snapshot,
-  // aplikasi kehilangan kantong aktif setiap kali dibuka ulang dan pengguna
-  // terpaksa memilih ulang.
-  // ---------------------------------------------------------------------------
+  // Snapshot mempertahankan kantong terpilih saat endpoint daftar gagal.
 
   Future<void> restore() async {
     _ensureScope();
@@ -201,13 +189,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// load web: pakai cache kecuali force; error disimpan lalu dilempar.
-  ///
-  /// Tambahan penting: bila daftar GAGAL dimuat tetapi kita sudah punya akun
-  /// (dari cache lama atau dari pemilihan manual lewat ID), akun itu dipakai
-  /// apa adanya. Tanpa ini, cache yang kedaluwarsa (60 detik) akan membuat
-  /// aplikasi melempar pengguna kembali ke gate setiap kali endpoint
-  /// GET /api/v1/akunkeuangan membalas 500 - padahal kantongnya sudah dipilih.
+  /// Kegagalan refresh tidak membuang akun tersimpan atau pilihan kantong.
   Future<List<Map<String, dynamic>>> load({bool force = false}) async {
     _ensureScope();
     if (!force) {
@@ -233,17 +215,13 @@ class AppStore extends ChangeNotifier {
     return task;
   }
 
-  /// evaluate (useAccountGate web):
-  ///   loading -> no-accounts -> gate (pilih manual) -> ready.
-  /// Akun pertama TIDAK dipakai diam-diam.
+  /// Akun pertama tidak diaktifkan otomatis; gate menunggu pilihan pengguna.
   Future<GateState> evaluateGate() async {
     List<Map<String, dynamic>> list;
     try {
       list = await load();
     } on Object catch (err) {
-      // Jangan sembunyikan kegagalan: layar gate perlu tahu bahwa daftar
-      // kantong GAGAL dimuat (mis. HTTP 500 FIND_ALL_BY_EMAIL) supaya bisa
-      // menawarkan jalan lain, bukan seolah-olah belum punya kantong.
+      // Bedakan daftar yang gagal dimuat dari daftar kosong pada layar gate.
       return GateState(
           status: GateStatus.gate, stale: false, listLength: 0, error: err);
     }

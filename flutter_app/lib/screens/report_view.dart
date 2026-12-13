@@ -95,64 +95,73 @@ class _ReportScreenState extends State<ReportScreen> {
               Text('${_gate.account?['name'] ?? 'Kantong'}',
                   style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 12),
-              ReportPeriodPicker(range: _range, onChanged: _change),
+              AppCard(
+                  child: ReportPeriodPicker(range: _range, onChanged: _change)),
               const SizedBox(height: 16),
               if (_loading) const LinearProgressIndicator(),
               if (_error != null)
                 ErrorBlock(error: _error!, onRetry: () => _load(force: true)),
               if (m != null) ...[
-                Panel(
-                    title: 'Arus kas bersih',
-                    subtitle: '${m.entries.length} transaksi dalam periode ini',
-                    actions: [
-                      TextButton.icon(
-                          onPressed: () => _details(2),
-                          icon: const Icon(Icons.arrow_forward_rounded),
-                          label: const Text('Lihat rincian'))
-                    ],
+                HeroCard(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(fmtMoney(m.net),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(
-                                      color: m.net >= 0
-                                          ? AppColors.income
-                                          : AppColors.expense)),
-                          const SizedBox(height: 20),
-                          for (final type in [1, 2]) ...[
-                            Text(
-                                '${type == 1 ? 'Pemasukan' : 'Pengeluaran'} · ${fmtMoney(m.total(type))}',
-                                style: TextStyle(
-                                    color: type == 1
-                                        ? AppColors.income
-                                        : AppColors.expense,
-                                    fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 8),
-                            LinearProgressIndicator(
-                                minHeight: 12,
-                                borderRadius: BorderRadius.circular(8),
-                                value: math.max(m.income, m.expense) > 0
-                                    ? (m.total(type) /
-                                            math.max(m.income, m.expense))
-                                        .toDouble()
-                                    : 0,
-                                color: type == 1
-                                    ? AppColors.income
-                                    : AppColors.expense,
-                                backgroundColor: Theme.of(context)
-                                    .dividerColor
-                                    .withValues(alpha: .15)),
-                            const SizedBox(height: 16),
-                          ],
-                          Text(
-                              'Arus kas adalah pemasukan dikurangi pengeluaran. '
-                              'Saldo awal dan akhir periode belum tersedia untuk kantong ini.',
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ])),
+                      const Text('Arus kas bersih',
+                          style: TextStyle(
+                              color: Color(0xFFBBDECF), fontSize: 12)),
+                      const SizedBox(height: 8),
+                      Text(fmtMoney(m.net, wrap: true),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2)),
+                      const SizedBox(height: 20),
+                      AdaptiveTiles(minWidth: 130, children: [
+                        for (final type in [1, 2])
+                          Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .1),
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      Icon(
+                                          type == 1
+                                              ? Icons.south_west_rounded
+                                              : Icons.north_east_rounded,
+                                          size: 16,
+                                          color: const Color(0xFFBBDECF)),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                          child: Text(
+                                              type == 1
+                                                  ? 'Pemasukan'
+                                                  : 'Pengeluaran',
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12)))
+                                    ]),
+                                    const SizedBox(height: 6),
+                                    Text(fmtMoney(m.total(type), wrap: true),
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700)),
+                                  ])),
+                      ]),
+                      const SizedBox(height: 14),
+                      Text('${m.entries.length} transaksi dalam periode ini',
+                          style: const TextStyle(
+                              color: Color(0xFFBBDECF), fontSize: 12)),
+                    ])),
+                const SizedBox(height: 20),
                 _DataNotes(summary: m),
+                Panel(
+                    title: 'Tren arus kas',
+                    subtitle: _range.label,
+                    child: ReportTrend(buckets: m.buckets)),
                 Panel(
                     title: 'Laporan kategori',
                     subtitle:
@@ -181,10 +190,6 @@ class _ReportScreenState extends State<ReportScreen> {
                                   Expanded(child: cards[1])
                                 ]);
                     })),
-                Panel(
-                    title: 'Tren arus kas',
-                    subtitle: _range.label,
-                    child: ReportTrend(buckets: m.buckets)),
               ],
             ]));
   }
@@ -327,9 +332,8 @@ class _CategoryOverview extends StatelessWidget {
                       Text(direction == 1 ? 'Pemasukan' : 'Pengeluaran'),
                       Text(fmtMoney(summary.total(direction)),
                           style: TextStyle(
-                              color: direction == 1
-                                  ? AppColors.income
-                                  : AppColors.expense)),
+                              color: toneColor(context,
+                                  direction == 1 ? 'income' : 'expense'))),
                     ]))),
         ReportDonut(
             categories: summary.categoriesFor(direction),
@@ -346,7 +350,9 @@ class _CategoryOverview extends StatelessWidget {
                 Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Icon(Icons.circle,
-                        size: 9, color: reportCategoryColor(entry.$1))),
+                        size: 9,
+                        color:
+                            reportCategoryColor(entry.$1, context: context))),
                 const SizedBox(width: 8),
                 Expanded(child: Text(entry.$2.name)),
                 const SizedBox(width: 8),
@@ -476,7 +482,8 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     category: entry.$2,
                     total: total,
                     direction: widget.direction,
-                    color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6),
+                    color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6,
+                        context: context),
                     onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(

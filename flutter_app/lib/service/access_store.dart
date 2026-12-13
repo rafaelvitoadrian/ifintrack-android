@@ -10,6 +10,9 @@ class AccessStore extends ChangeNotifier {
   static final instance = AccessStore._();
   String _scope = '';
   Map<String, int> _index = {};
+  List<Map<String, dynamic>> _profiles = [];
+  List<Map<String, dynamic>> get profiles =>
+      ready ? List.unmodifiable(_profiles) : const [];
   String get _current =>
       '${SessionStore.instance.host}\n${SessionStore.instance.token}';
   bool get ready =>
@@ -24,6 +27,7 @@ class AccessStore extends ChangeNotifier {
     final scope = _current;
     _scope = '';
     _index = {};
+    _profiles = [];
     notifyListeners();
     final res = await get('/api/v2/user/fetchAuthorizedPermissionProfiles');
     final data = res.data is Map ? (res.data as Map)['data'] : res.data;
@@ -31,6 +35,10 @@ class AccessStore extends ChangeNotifier {
       throw ApiError('Respons profil izin tidak valid.', status: res.status);
     if (scope != _current) return;
     _index = permissionIndex(data);
+    _profiles = data
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
     _scope = scope;
     notifyListeners();
   }
@@ -40,8 +48,7 @@ class AccessStore extends ChangeNotifier {
       return true;
     if (path == '/api/v1/user/login' || path == '/api/v1/user/loginv2')
       return true;
-    if (['/__akun/ai/chat', '/__akun/ai/chat-stream', '/__akun/ai/mcp']
-        .contains(path))
+    if (path.startsWith('/__akun/agent/'))
       return host == SessionStore.instance.aiHost && can('ai', 'initiate');
     final menu = requestMenu(path);
     return host == SessionStore.instance.host &&

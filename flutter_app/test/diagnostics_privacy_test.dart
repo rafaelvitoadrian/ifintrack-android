@@ -20,7 +20,7 @@ class _NoFiles extends PathProviderPlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-      'JSON and internal ID details require current backend logging permission',
+      'internal IDs stay hidden while sanitized JSON requires logging permission',
       (tester) async {
     PathProviderPlatform.instance = _NoFiles();
     FlutterSecureStorage.setMockInitialValues({});
@@ -72,7 +72,8 @@ void main() {
     logging = true;
     await tester.runAsync(() => AccessStore.instance.load());
     await tester.pumpAndSettle();
-    expect(find.text('secret-internal-id'), findsOneWidget);
+    expect(find.text('secret-internal-id'), findsNothing);
+    expect(find.text('revision-value'), findsNothing);
     expect(find.textContaining('secret-json'), findsOneWidget);
     expect(find.textContaining('secret-direct-json'), findsOneWidget);
     logging = false;

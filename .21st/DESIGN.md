@@ -1,6 +1,14 @@
 # IFINTRACK mobile design
 
+2 December 2026 Stitch redesign: the user's supplied `stitch_ifintrack_redesain.zip` supersedes earlier visual references. Native Flutter uses bundled Plus Jakarta Sans, warm linen #FAF9F4, pine #144336 and mint #A5F2D6; dark mode uses #070D1D, #111C3D and amber #F59E0B. Dial ENERGY 2 / RHYTHM 2 / MOTION 1. Balance, quick entry, real pocket balances and recent transactions form the dashboard hierarchy. Ordinary pockets are flat cards; total balances use the branded hero. Screenshots determine mobile geometry instead of the alternative terminal-style DESIGN.md. Design reasons and verification are recorded in `docs/STITCH_REDESIGN.md`.
+
 Flutter / Material 3. The sources of truth are `flutter_app/lib/theme.dart` and the three supplied images in `referensi/`.
+
+Dial: ENERGY 2 / RHYTHM 2 / MOTION 2.
+
+27 November 2026 chatbot: the user's explicit layout reference is web React's FinanceAgentChat, ChatChrome, ChatComposer and FinanceChangeApproval. Preserve its thread heading, searchable history, user/assistant messages, progress disclosure, document composer and per-thread approval controls. Retain Android cream/green, navy/amber, Poppins and existing leaf mark. The active conversation is the focal point; a bordered composer groups attachment, approval and send controls. Native back navigation replaces drawer minimize/close. At very short keyboard heights, show a compact input row. Material menus/sheets provide finite transitions; no new assets, looping animation, shimmer, gradients or image dependencies are added.
+
+3 November 2026 design read: personal finance for daily use, retaining the established cream/green identity, navy/amber dark theme and bundled Poppins. The balance is the focal point on the dashboard; the sign-in form is the focal point on login. Gold marks active controls. Leaf vector art identifies the product. Gradients belong to login and wallet heroes, while ordinary content cards use borders without a repeated shadow. Material glyphs describe their actions; chatbot uses conversation and waiting glyphs. Category colors distinguish chart series and directions, rather than decorating every action. Currency wraps at narrow widths and large text sizes instead of shrinking. Finite perspective motion remains reduced-motion aware.
 
 Use the IFINTRACK leaf and initial i silhouette, gold growth arrow, green (#154734 / #2E8B6F), cream (#F8F7F2), and bundled Poppins 400/600. Keep the navy and amber dark theme from the showcase. Cards grow with text and fill their available width; decorative art paints across the real card bounds. Use safe areas and a comfortable touch target.
 

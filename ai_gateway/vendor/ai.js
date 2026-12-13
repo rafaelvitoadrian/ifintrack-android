@@ -50,6 +50,7 @@ const MAX_HISTORY = 40;
  */
 function loadEnvFile(file) {
   const out = {};
+  if (!file) return {values:out,exists:false,file:null};
   let raw;
   try {
     raw = require('fs').readFileSync(file, 'utf8');
@@ -138,12 +139,12 @@ function buildAiConfig({ envFile, env, log }) {
     },
 
     ninerouter: {
-      baseUrl: String(get('ai.ninerouter.base-url', 'http://127.0.0.1:20128/v1')).replace(/\/+$/, ''),
+      baseUrl: String(get('ai.ninerouter.base-url', 'https://router-v2.rafaelvito.online/v1')).replace(/\/+$/, ''),
       apiKey: filled('ai.ninerouter.api-key', ''),
       path: String(get('ai.ninerouter.path', '/chat/completions')),
       // Model dipakai berurutan: kalau yang pertama 503 / timeout, otomatis
       // coba berikutnya. Di 9router ketersediaan model berubah-ubah.
-      models: models.length ? models : ['cf/@cf/mistralai/mistral-small-3.1-24b-instruct'],
+      models: models.length ? models : ['iFintrack'],
       authHeader: String(get('ai.ninerouter.auth-header', 'Authorization')),
       authPrefix: String(get('ai.ninerouter.auth-prefix', 'Bearer ')),
       timeoutMs: num('ai.ninerouter.timeout-ms', 240000),
@@ -670,15 +671,13 @@ function extractAnswer(json) {
   const ch = json.choices && json.choices[0];
   if (ch) {
     const msg = ch.message || {};
-    const text = (msg.content && String(msg.content).trim())
-      || (typeof msg.reasoning === 'string' && msg.reasoning_content ? '' : '')
+    const text = (typeof msg.content === 'string' && msg.content.trim())
+      || (Array.isArray(msg.content) && msg.content
+        .filter(part => ['text', 'output_text'].includes(part?.type) && typeof part.text === 'string')
+        .map(part => part.text).join('\n').trim())
       || (ch.text && String(ch.text).trim());
     if (text) return String(text).trim();
-    // Model reasoning (glm, qwen-thinking) kadang menaruh jawaban di
-    // reasoning_content dengan content=null.
-    if (msg.reasoning_content && String(msg.reasoning_content).trim()) {
-      return String(msg.reasoning_content).trim();
-    }
+    // Private reasoning is not a fallback answer when visible content is empty.
   }
   if (json.content) return String(json.content).trim();
   if (json.output_text) return String(json.output_text).trim();

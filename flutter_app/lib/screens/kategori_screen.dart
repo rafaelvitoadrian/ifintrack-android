@@ -1,8 +1,4 @@
-/// screens/kategori_screen.dart - Kategori, digayakan dengan chip kategori
-/// berwarna seperti showcase Fintrack.
-///
-/// Logika dipertahankan: badge jumlah pemasukan/pengeluaran, peringatan nama
-/// duplikat, CRUD per kantong aktif, category_type 1=CREDIT 2=DEBIT.
+/// Kategori mengikuti kantong aktif: category_type 1 pemasukan, 2 pengeluaran.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,6 +13,7 @@ import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
 import '../widgets/account_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/category_selector.dart' show categoryIcon;
 
 class KategoriScreen extends StatefulWidget {
   const KategoriScreen({super.key});
@@ -81,7 +78,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
         return false;
       }
       if (q.isEmpty) return true;
-      return ['category_name', 'id']
+      return ['category_name']
           .any((k) => '${c[k] ?? ''}'.toLowerCase().contains(q));
     }).toList();
   }
@@ -186,14 +183,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             KvList(pairs: [
-              ('ID', '${fresh['id']}'),
               ('Arah', Cfg.directionLabel(fresh['category_type'])),
-              (
-                'ID kantong',
-                fresh['akunKeuangan'] is Map
-                    ? '${fresh['akunKeuangan']['id']}'
-                    : '-'
-              ),
               ('Dibuat', fmtDateTime(fresh['createdDate'])),
               ('Diperbarui', fmtDateTime(fresh['updatedDate'])),
             ]),
@@ -221,8 +211,11 @@ class _KategoriScreenState extends State<KategoriScreen> {
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(safeErrorText(message)),
-      backgroundColor: error ? AppColors.expense : null,
+      content: Text(safeErrorText(message),
+          style: error
+              ? TextStyle(color: Theme.of(context).colorScheme.onError)
+              : null),
+      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
     ));
   }
 
@@ -267,7 +260,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
                     ? () => _openForm()
                     : null,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 42),
+                  minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
@@ -291,7 +284,8 @@ class _KategoriScreenState extends State<KategoriScreen> {
           const SizedBox(height: 14),
           TextField(
             decoration: const InputDecoration(
-              hintText: 'Cari kategori…',
+              labelText: 'Cari kategori',
+              hintText: 'Nama kategori',
               prefixIcon: Icon(Icons.search_rounded, size: 19),
             ),
             onChanged: (v) => setState(() {
@@ -400,7 +394,7 @@ class _KategoriTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
           ),
           child: Icon(
-            isIncome ? Icons.south_west_rounded : Icons.north_east_rounded,
+            categoryIcon(name, income: isIncome),
             size: 19,
             color: color,
           ),
@@ -435,6 +429,7 @@ class _KategoriTile extends StatelessWidget {
         ),
         IconButton(
           onPressed: onEdit,
+          tooltip: 'Ubah kategori',
           icon: const Icon(Icons.edit_outlined, size: 18),
           visualDensity: VisualDensity.compact,
         ),
@@ -452,6 +447,10 @@ class _CountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final foreground = readableTextColor(context, color,
+        background: Color.alphaBlend(
+            color.withValues(alpha: isDarkMode(context) ? .14 : .09),
+            Theme.of(context).colorScheme.surface));
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -465,15 +464,17 @@ class _CountCard extends StatelessWidget {
         Expanded(
           child: Text(label,
               style: TextStyle(
-                  fontSize: 11, color: color, fontWeight: FontWeight.w500)),
+                  fontSize: 12,
+                  color: foreground,
+                  fontWeight: FontWeight.w500)),
         ),
         Text(
           '$value',
           style: TextStyle(
-            fontFamily: 'Poppins',
+            fontFamily: AppTypography.family,
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: color,
+            color: foreground,
           ),
         ),
       ]),
@@ -506,6 +507,7 @@ class _TypeSelectorState extends State<_TypeSelector> {
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
+            constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(vertical: 11),
             decoration: BoxDecoration(
               color: selected ? color : Colors.transparent,

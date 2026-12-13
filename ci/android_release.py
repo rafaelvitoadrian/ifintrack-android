@@ -14,7 +14,7 @@ def origin(value):
     url = urlsplit(value)
     if (url.scheme != 'https' or not url.hostname or url.username or url.password
             or url.query or url.fragment or url.path not in ('', '/')):
-        raise ValueError('API_HOST and AI_GATEWAY_HOST must be HTTPS origins without credentials or paths.')
+        raise ValueError('API_HOST and AGENT_HOST must be HTTPS origins without credentials or paths.')
     return value.rstrip('/')
 
 
@@ -46,11 +46,11 @@ def main():
     flavor = env.get('ANDROID_FLAVOR', '')
     if flavor not in ('basic', 'notifications'):
         raise ValueError('Unsupported Android flavor.')
-    required = ['API_HOST', 'AI_GATEWAY_HOST', 'ANDROID_KEYSTORE_BASE64',
+    required = ['API_HOST', 'AGENT_HOST', 'ANDROID_KEYSTORE_BASE64',
                 'ANDROID_STORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS']
     if any(not env.get(key) for key in required):
         raise ValueError('Missing required release variables; see docs/GITLAB_CI.md.')
-    api, gateway = origin(env['API_HOST']), origin(env['AI_GATEWAY_HOST'])
+    api, agent = origin(env['API_HOST']), origin(env['AGENT_HOST'])
     number = version_code(env)
     root = Path(__file__).resolve().parents[1]
     app = root / 'flutter_app'
@@ -68,7 +68,7 @@ def main():
                       'keyPassword': env['ANDROID_KEY_PASSWORD'], 'keyAlias': env['ANDROID_KEY_ALIAS']}
             properties.write_text(''.join(k + '=' + property_value(v) + '\n' for k, v in values.items()), encoding='ascii')
             arguments = ['--release', '--flavor', flavor, '--build-number', str(number),
-                         '--dart-define=API_HOST=' + api, '--dart-define=AI_GATEWAY_HOST=' + gateway]
+                         '--dart-define=API_HOST=' + api, '--dart-define=AGENT_HOST=' + agent]
             for kind in ('apk', 'appbundle'):
                 subprocess.run(['flutter', 'build', kind, *arguments], cwd=app, env=env, check=True)
             output = root / '.ci-artifacts'

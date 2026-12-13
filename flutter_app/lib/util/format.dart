@@ -1,16 +1,16 @@
-/// util/format.dart - Padanan utils/format.js (web): rupiah, tanggal,
-/// parse tanggal lokal, effectiveDate fallback, dateOnly, compact money.
-/// Semua fungsi murni tanpa widget.
+/// Format uang dan tanggal mengikuti konvensi lokal backend.
 import 'dart:convert' show base64, jsonDecode, utf8;
 import 'dart:io' show Platform;
 
 final _thousand = RegExp(r'\B(?=(\d{3})+(?!\d))');
 
 /// fmtMoney: Rp dengan pemisah ribuan, tanpa desimal (id-ID, IDR).
-String fmtMoney(Object? value) {
+String fmtMoney(Object? value, {bool wrap = false}) {
   final n = num.tryParse('${value ?? ''}') ?? 0;
   var s = n.abs().round().toString();
   s = s.replaceAllMapped(_thousand, (m) => '.${m.group(0)}');
+  // Display-only breaks keep thousands groups intact on narrow balance cards.
+  if (wrap) s = s.replaceAll('.', '.\u200B');
   return '${n < 0 ? '-' : ''}Rp$s';
 }
 
@@ -81,14 +81,14 @@ String _two(int n) => n.toString().padLeft(2, '0');
 /// "16 Okt 2026"
 String fmtDate(Object? value) {
   final d = parseDate(value);
-  if (d == null) return '—';
+  if (d == null) return 'Belum ada';
   return '${_two(d.day)} ${_months[d.month - 1]} ${d.year}';
 }
 
 /// "16 Okt 2026, 14:30" (24 jam) - padanan fmtDateTime.
 String fmtDateTime(Object? value) {
   final d = parseDate(value);
-  if (d == null) return '—';
+  if (d == null) return 'Belum ada';
   return '${_two(d.day)} ${_months[d.month - 1]} ${d.year}, ${_two(d.hour)}:${_two(d.minute)}';
 }
 
@@ -132,5 +132,4 @@ Map<String, dynamic>? decodeJwt(String token) {
   }
 }
 
-/// Tema gelap default di mobile (padanan theme 'dark' di web).
 bool get isMobileDarkDefault => Platform.isAndroid || Platform.isIOS;

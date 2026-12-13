@@ -1,10 +1,5 @@
-/// widgets/account_picker.dart - Pemilih kantong (akun keuangan) bergaya
-/// showcase: sheet radius besar, pencarian rounded, baris kartu dengan chip
-/// warna, dan penanda kantong aktif.
-///
-/// PENTING (bug yang ditemukan saat uji runtime): memilih baris hanya
-/// menutup sheet. Semua pemanggil WAJIB memakai [pickAccountAndActivate]
-/// agar pilihan benar-benar diterapkan ke AppStore.
+/// Memilih baris hanya menutup sheet; pickAccountAndActivate menerapkan
+/// pilihan ke AppStore sehingga semua layar memakai kantong yang sama.
 library;
 
 import 'package:flutter/material.dart';
@@ -36,9 +31,6 @@ Future<bool> pickAccountAndActivate(BuildContext context) async {
   return true;
 }
 
-/// Kartu gate "pilih kantong" yang dipakai semua layar ber-scope akun.
-///
-/// Memilih kantong yang tersedia dari daftar akun.
 class AccountGateView extends StatelessWidget {
   final GateState gate;
   final String? subtitle;
@@ -167,7 +159,7 @@ class _AccountPickerSheetState extends State<_AccountPickerSheet> {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return _accounts;
     return _accounts.where((a) {
-      return ['name', 'accountNumber', 'id', 'description']
+      return ['name', 'accountNumber', 'description']
           .any((k) => '${a[k] ?? ''}'.toLowerCase().contains(q));
     }).toList();
   }
@@ -186,7 +178,6 @@ class _AccountPickerSheetState extends State<_AccountPickerSheet> {
               const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
         ),
         child: Column(children: [
-          // Grip
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 4),
             child: Container(

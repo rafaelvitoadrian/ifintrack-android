@@ -1,8 +1,5 @@
-/// widgets/brand.dart - Aset visual brand iFintract (dari folder referensi/).
-///
-/// Logo: daun + panah naik di dalam bentuk memagari, mengikuti iFintract.jpeg.
-/// Digambar dengan CustomPainter supaya tajam di semua densitas dan tidak
-/// menambah ukuran APK (tanpa PNG/SVG).
+/// Daun dan panah pertumbuhan mengikuti iFintract.jpeg dalam referensi/.
+/// CustomPainter menjaga ketajaman lintas densitas tanpa bitmap jaringan.
 library;
 
 import 'dart:math' as math;
@@ -182,7 +179,7 @@ class IfinWordmark extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Poppins',
+              fontFamily: AppTypography.family,
               fontSize: markSize * 0.42,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
@@ -196,7 +193,7 @@ class IfinWordmark extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontFamily: 'Poppins',
+                fontFamily: AppTypography.family,
                 fontSize: markSize * 0.24,
                 fontWeight: FontWeight.w400,
                 letterSpacing: 1.2,
@@ -248,7 +245,6 @@ class _LeafPainter extends CustomPainter {
       ..cubicTo(w * 0.05, h * 0.72, w * 0.05, h * 0.25, w * 0.5, h * 0.02)
       ..close();
     canvas.drawPath(path, p);
-    // Tulang daun.
     final vein = Paint()
       ..color = color.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
@@ -423,13 +419,11 @@ class BalanceBackdrop extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
-    final wave = Path()
-      ..moveTo(w * .40, h)
-      ..cubicTo(w * .88, h * .86, w * .60, h * .24, w, 0)
-      ..lineTo(w, h)
-      ..close();
-    canvas.drawPath(
-        wave, Paint()..color = Colors.white.withValues(alpha: .065));
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18
+      ..color = AppColors.green300.withValues(alpha: .12);
+    canvas.drawCircle(Offset(w * .88, h * .23), h * .46, ring);
     final lower = Path()
       ..moveTo(0, h * .84)
       ..cubicTo(w * .42, h * 1.12, w * .72, h * .40, w, h * .44)

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../config.dart';
 import 'access_store.dart';
 import 'api_error.dart';
-import 'http_client.dart' show post, RequestOpts;
+import 'diagnostics.dart' show isInternalIdentifier;
 import 'session_store.dart';
 
 const aiToolMenus = {
@@ -13,256 +15,482 @@ const aiToolMenus = {
   'create_category': 'kategori',
   'update_category': 'kategori',
   'create_transaction': 'transaksi',
-  'update_transaction': 'transaksi'
+  'update_transaction': 'transaksi',
 };
+const approvalLabels = {
+  'ask': 'Tanya selalu',
+  'auto': 'Setujui untuk saya',
+  'full': 'Akses penuh',
+};
+const approvalDescriptions = {
+  'ask': 'Tinjau setiap penambahan dan edit sebelum disimpan.',
+  'auto': 'Penambahan otomatis. Edit data tetap meminta persetujuan.',
+  'full': 'Tambah dan edit otomatis sesuai izin akun Anda.',
+};
+bool mayAutoApprove(String mode, String tool) =>
+    aiToolMenus.containsKey(tool) &&
+    (mode == 'full' || (mode == 'auto' && tool.startsWith('create_')));
+String validApprovalMode(Object? value) =>
+    approvalLabels.containsKey(value) ? '$value' : 'ask';
+bool isAgentId(Object? value) =>
+    value is String &&
+    RegExp(r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
+            caseSensitive: false)
+        .hasMatch(value);
+String newMessageId() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
 
 class AiCancelled implements Exception {}
 
-/// Final display projection; execution arguments remain private in memory.
 String visibleAiText(Object? value, {required bool diagnostics}) {
-  final text = '${value ?? ''}';
-  if (diagnostics) return text;
-  if (RegExp(r'```|\{\s*"|^\s*[\[{][\s\S]*[\]}]\s*$', caseSensitive: false)
+  var text = '${value ?? ''}';
+  final token = SessionStore.instance.token;
+  if (token.isNotEmpty) text = text.replaceAll(token, '[token disembunyikan]');
+  text = text.replaceAll(
+      RegExp(r'\b(?:sk-|tip_)[A-Za-z0-9_-]{8,}'), '[kunci disembunyikan]');
+  if (RegExp(r'```|\{\s*"|^\s*\[\s*(?:\{|\[|"|\d|true|false|null)',
+              caseSensitive: false)
           .hasMatch(text) ||
-      RegExp(r'\b(accountId|categoryId|transactionId|recordId|traceId|identRevision|identMaster|identEntity|internalreference|externalreference|fingerprint|sessionToken|lifecycleEntity|ID|ident)\b',
+      RegExp(r'\b((?:account|category|transaction|record|trace|user|thread|proposal|attachment|request)[_-]?id|id[_-]?(?:Akun|Kategori|Transaksi)|identRevision|identMaster|identEntity|internalreference|externalreference|fingerprint|sessionToken|lifecycleEntity|ID|ident)\b|#[0-9]+',
               caseSensitive: false)
           .hasMatch(text)) {
     return 'Rincian teknis disembunyikan. Tanyakan nama rekening, kategori, atau ringkasan transaksi.';
   }
-  return text.replaceAll(
-      RegExp(
-          r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
-          caseSensitive: false),
-      '[referensi disembunyikan]');
+  return text
+      .replaceAll(RegExp(r'\s*Referensi:\s*\S+', caseSensitive: false), '')
+      .replaceAll(
+          RegExp(
+              r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b',
+              caseSensitive: false),
+          '[referensi disembunyikan]');
 }
 
-bool visibleAiEntryLabel(Object? value) => !RegExp(
-        r'\bID\b|ident|referensi|fingerprint|trace|token|payload|json|arguments',
-        caseSensitive: false)
-    .hasMatch('$value');
+bool visibleAiEntryLabel(Object? value) =>
+    !isInternalIdentifier('$value') &&
+    !RegExp(r'\bID\b|\b\w+Id\b|ident|referensi|fingerprint|trace|token|payload|json|arguments',
+            caseSensitive: false)
+        .hasMatch('$value');
 
-/// Each turn owns its client. Cancelling a chat never closes the app's API client.
+class AgentMessage {
+  String id;
+  final String role;
+  final List<Map<String, dynamic>> parts;
+  final Map<String, dynamic> metadata;
+  AgentMessage(
+      {required this.id,
+      required this.role,
+      List<Map<String, dynamic>>? parts,
+      Map<String, dynamic>? metadata})
+      : parts = parts ?? [],
+        metadata = metadata ?? {};
+  factory AgentMessage.fromJson(Map value) {
+    if (value['id'] is! String ||
+        !['user', 'assistant'].contains(value['role']) ||
+        value['parts'] is! List) {
+      throw ApiError('Riwayat chat belum dapat dibaca. Coba muat ulang.');
+    }
+    final parts = <Map<String, dynamic>>[];
+    for (final part in value['parts'] as List) {
+      if (part is! Map ||
+          part['type'] is! String ||
+          (part['type'] == 'text' && part['text'] is! String)) {
+        throw ApiError('Riwayat chat belum dapat dibaca. Coba muat ulang.');
+      }
+      if (!'${part['type']}'.startsWith('reasoning'))
+        parts.add(Map<String, dynamic>.from(part));
+    }
+    return AgentMessage(
+        id: value['id'],
+        role: value['role'],
+        parts: parts,
+        metadata: value['metadata'] is Map
+            ? Map<String, dynamic>.from(value['metadata'])
+            : {});
+  }
+  String get text => parts
+      .where((p) => p['type'] == 'text')
+      .map((p) => p['text'] ?? '')
+      .join('\n\n');
+  bool get hasProposalPart => parts.any((p) =>
+      p['type'] == 'tool-prepare_finance_change' ||
+      (p['type'] == 'dynamic-tool' &&
+          p['toolName'] == 'prepare_finance_change'));
+  List<Map<String, dynamic>> get proposals =>
+      parts.map(financeProposal).whereType<Map<String, dynamic>>().toList();
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'role': role,
+        'parts': parts,
+        if (metadata.isNotEmpty) 'metadata': metadata
+      };
+}
+
+Map<String, dynamic>? financeProposal(Map part) {
+  if (!(part['type'] == 'tool-prepare_finance_change' ||
+          (part['type'] == 'dynamic-tool' &&
+              part['toolName'] == 'prepare_finance_change')) ||
+      part['state'] != 'output-available') return null;
+  final value = part['output'];
+  if (value is! Map ||
+      !aiToolMenus.containsKey(value['tool']) ||
+      !isAgentId(value['proposalId']) ||
+      value['summary'] is! List ||
+      (value['summary'] as List).isEmpty ||
+      !(value['summary'] as List).every((v) =>
+          v is Map &&
+          v['label'] is String &&
+          (v['label'] as String).trim().isNotEmpty &&
+          (v['value'] is String || v['value'] is num))) return null;
+  return Map<String, dynamic>.from(value);
+}
+
+/// AI SDK UIMessage SSE, shared with React's DefaultChatTransport.
+class AgentStreamState {
+  final message = AgentMessage(id: newMessageId(), role: 'assistant');
+  bool finished = false;
+  String phase = 'Menunggu respons model…';
+  void accept(Map<String, dynamic> event) {
+    final type = event['type'];
+    if (type == 'start' && event['messageId'] is String)
+      message.id = event['messageId'];
+    if (type == 'message-metadata' && event['messageMetadata'] is Map)
+      message.metadata
+          .addAll(Map<String, dynamic>.from(event['messageMetadata']));
+    if (type == 'text-start')
+      message.parts.add({'type': 'text', 'id': event['id'], 'text': ''});
+    if (type == 'text-delta') {
+      var index = message.parts
+          .indexWhere((p) => p['type'] == 'text' && p['id'] == event['id']);
+      if (index < 0) {
+        message.parts.add({'type': 'text', 'id': event['id'], 'text': ''});
+        index = message.parts.length - 1;
+      }
+      message.parts[index]['text'] =
+          '${message.parts[index]['text']}${event['delta'] is String ? event['delta'] : ''}';
+      phase = 'Menyusun jawaban…';
+    }
+    if ([
+      'tool-input-start',
+      'tool-input-available',
+      'tool-output-available',
+      'tool-output-error',
+      'tool-output-denied'
+    ].contains(type)) {
+      var index = message.parts
+          .indexWhere((p) => p['toolCallId'] == event['toolCallId']);
+      if (index < 0) {
+        message.parts.add({
+          'type': event['dynamic'] == true
+              ? 'dynamic-tool'
+              : 'tool-${event['toolName'] ?? 'unknown'}',
+          'toolName': event['toolName'],
+          'toolCallId': event['toolCallId']
+        });
+        index = message.parts.length - 1;
+      }
+      final part = message.parts[index];
+      if (event['toolName'] is String) {
+        part['toolName'] = event['toolName'];
+        if (part['type'] != 'dynamic-tool')
+          part['type'] = 'tool-${event['toolName']}';
+      }
+      part['state'] = const {
+        'tool-input-start': 'input-streaming',
+        'tool-input-available': 'input-available',
+        'tool-output-available': 'output-available',
+        'tool-output-error': 'output-error',
+        'tool-output-denied': 'output-denied'
+      }[type];
+      if (type == 'tool-output-available') part['output'] = event['output'];
+      phase = part['toolName'] == 'prepare_finance_change'
+          ? 'Menyiapkan pratinjau…'
+          : 'Membaca data keuangan…';
+    }
+    if (type == 'error')
+      throw ApiError(
+          event['errorText'] is String
+              ? event['errorText']
+              : 'Analisis belum selesai. Coba kembali.',
+          status: 502);
+    if (type == 'abort') throw AiCancelled();
+    if (type == 'finish') finished = true;
+  }
+}
+
 class AiChatService {
   final http.Client Function() clientFactory;
-  http.Client? _client;
+  final Set<http.Client> _clients = {};
   int _generation = 0;
   AiChatService({http.Client Function()? clientFactory})
       : clientFactory = clientFactory ?? http.Client.new;
+  String get scope =>
+      '${SessionStore.instance.host}\n${SessionStore.instance.token}\n${SessionStore.instance.aiHost}';
   void cancel() {
     _generation++;
-    _client?.close();
-    _client = null;
+    for (final c in _clients.toList()) {
+      c.close();
+    }
+    _clients.clear();
   }
 
-  Future<Map<String, dynamic>> ask(
-      String question, List<Map<String, String>> history,
-      {required void Function(String key, String label, String detail)
-          onActivity}) async {
+  void _allowed() {
     if (!AccessStore.instance.can('ai', 'initiate'))
       throw ApiError('Profil izin tidak mengizinkan chat.', status: 403);
-    final session = SessionStore.instance;
-    final host = session.host, token = session.token, gateway = session.aiHost;
-    if (gateway.trim().isEmpty) {
-      throw ApiError(
-          'Atur alamat gateway AI di Pengaturan untuk mengaktifkan chatbot.',
+    final uri = Uri.tryParse(SessionStore.instance.aiHost);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/')) {
+      throw ApiError('Atur origin HTTPS agent-service di Pengaturan.',
           status: 400);
     }
-    cancel();
-    final generation = _generation;
-    final client = clientFactory();
-    _client = client;
+  }
+
+  String _threadPath(String id) {
+    if (!isAgentId(id))
+      throw ApiError('Percakapan tidak valid. Muat ulang riwayat.');
+    return '/threads/$id';
+  }
+
+  Future<T> _using<T>(
+      Future<T> Function(http.Client, bool Function()) action) async {
+    _allowed();
+    final bound = scope, generation = _generation, client = clientFactory();
+    _clients.add(client);
     bool current() =>
+        scope == bound &&
         generation == _generation &&
-        session.host == host &&
-        session.token == token &&
-        session.aiHost == gateway;
+        AccessStore.instance.can('ai', 'initiate');
     try {
-      final request =
-          http.Request('POST', Uri.parse('$gateway${Cfg.aiPrefix}/chat-stream'))
-            ..headers['Content-Type'] = 'application/json; charset=utf-8'
-            ..body = jsonEncode({
-              'target': host,
-              'token': token,
-              'question': question,
-              'history': history.length > 40
-                  ? history.sublist(history.length - 40)
-                  : history,
-              'toolMode': true,
-              'toolContextOnly': RegExp(
-                      r'\b(buat|buatkan|bikin|tambah|tambahkan|catat|catatkan|ubah|ganti|edit|perbarui|update|create|add)\b',
-                      caseSensitive: false)
-                  .hasMatch(question),
-              'localTime':
-                  '${DateTime.now().toIso8601String()} (${DateTime.now().timeZoneOffset.inHours >= 0 ? '+' : ''}${DateTime.now().timeZoneOffset.inHours}:00)'
-            });
-      final response =
-          await client.send(request).timeout(const Duration(seconds: 20));
+      final value = await action(client, current);
       if (!current()) throw AiCancelled();
-      if (response.statusCode != 200) {
-        await response.stream.drain<void>();
-        throw ApiError(
-            response.statusCode == 401
-                ? 'Sesi kedaluwarsa. Silakan masuk kembali.'
-                : response.statusCode == 403
-                    ? 'Profil izin tidak mengizinkan chat.'
-                    : 'Gateway AI belum dapat dihubungi.',
-            status: response.statusCode);
-      }
-      Map<String, dynamic>? result;
-      var bytes = 0;
-      await for (final line in response.stream
-          .timeout(const Duration(seconds: 150))
-          .map((chunk) {
-            bytes += chunk.length;
-            if (bytes > 2 * 1024 * 1024)
-              throw ApiError('Respons chat terlalu besar.', status: 413);
-            return chunk;
-          })
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())) {
-        if (!current()) throw AiCancelled();
-        if (line.trim().isEmpty) continue;
-        final event = jsonDecode(line) as Map<String, dynamic>;
-        if (event['type'] == 'activity')
-          onActivity('${event['key']}', '${event['label']}',
-              '${event['detail'] ?? ''}');
-        if (event['type'] == 'error') {
-          final data = event['data'] as Map?;
-          throw ApiError(friendlyAiError(data?['code'], event['status']),
-              status: event['status'] as int? ?? 502);
-        }
-        if (event['type'] == 'result')
-          result = Map<String, dynamic>.from(event['data'] as Map);
-      }
-      if (!current()) throw AiCancelled();
-      if (result == null ||
-          result['answer'] is! String ||
-          (result['answer'] as String).trim().isEmpty)
-        throw ApiError('Layanan AI tidak mengembalikan jawaban. Coba kembali.',
-            status: 502);
-      if (result['recovered'] == true)
-        throw ApiError(
-            'Jawaban AI belum selesai divalidasi. Tidak ada perubahan disimpan; silakan coba kembali.',
-            status: 502);
-      return result;
+      return value;
     } catch (_) {
       if (!current()) throw AiCancelled();
       rethrow;
     } finally {
+      _clients.remove(client);
       client.close();
-      if (identical(_client, client)) _client = null;
     }
   }
 
-  Future<Map<String, dynamic>> _rpc(String method, Map<String, dynamic> params,
-      {required String host,
-      required String token,
-      required String gateway}) async {
-    final session = SessionStore.instance;
-    if (session.host != host ||
-        session.token != token ||
-        session.aiHost != gateway) throw AiCancelled();
-    final response = await post(
-        '${Cfg.aiPrefix}/mcp',
-        RequestOpts(host: gateway, auth: false, timeoutMs: 390000, headers: {
-          'Authorization': 'Bearer $token',
-          'x-akun-target': host,
-          'MCP-Protocol-Version': '2025-11-25'
-        }, json: {
-          'jsonrpc': '2.0',
-          'id': DateTime.now().microsecondsSinceEpoch,
-          'method': method,
-          'params': params
-        }));
-    if (session.host != host ||
-        session.token != token ||
-        session.aiHost != gateway) throw AiCancelled();
-    final data = response.data;
-    if (data is! Map || data['error'] != null)
-      throw ApiError(
-          'Tindakan belum terkonfirmasi. Periksa data sebelum mencoba lagi.',
+  http.Request _request(String method, String path) => http.Request(
+      method, Uri.parse('${SessionStore.instance.aiHost}${Cfg.aiPrefix}$path'))
+    ..followRedirects = false
+    ..headers.addAll({
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ${SessionStore.instance.token}',
+      'x-akun-target': SessionStore.instance.host
+    });
+  Future<Map<String, dynamic>> _read(http.StreamedResponse response,
+      {Duration timeout = const Duration(seconds: 60)}) async {
+    final bytes = <int>[];
+    await for (final chunk in response.stream.timeout(timeout)) {
+      if (bytes.length + chunk.length > 2 * 1024 * 1024)
+        throw ApiError('Respons chat terlalu besar.', status: 413);
+      bytes.addAll(chunk);
+    }
+    if (response.statusCode == 204) return {};
+    Object? data;
+    try {
+      data = jsonDecode(utf8.decode(bytes));
+    } catch (_) {/* Proxy failures may return HTML. */}
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = response.statusCode == 401
+          ? 'Sesi kedaluwarsa. Silakan masuk kembali.'
+          : data is Map && data['error'] is String
+              ? data['error'] as String
+              : 'Asisten belum dapat dihubungi. Coba kembali.';
+      throw ApiError(message, status: response.statusCode);
+    }
+    if (data is! Map)
+      throw ApiError('Respons asisten belum dapat dibaca. Coba muat ulang.',
           status: 502);
-    final result = data['result'];
-    if (result is! Map || result['isError'] == true)
-      throw ApiError(
-          'Usulan belum dapat divalidasi. Periksa rincian dan coba kembali.',
-          status: 400);
-    final value = result['structuredContent'];
-    if (value is! Map)
-      throw ApiError('Ringkasan tindakan tidak valid.', status: 502);
-    return Map<String, dynamic>.from(value);
+    return Map<String, dynamic>.from(data);
   }
 
-  Future<Map<String, dynamic>> prepare(Map<String, dynamic> action) async {
-    final menu = aiToolMenus[action['tool']];
-    if (menu == null ||
-        !AccessStore.instance.can(menu, 'initiate') ||
-        !AccessStore.instance.can('ai', 'initiate'))
-      throw ApiError('Profil izin tidak mengizinkan tindakan ini.',
-          status: 403);
-    final s = SessionStore.instance,
-        host = SessionStore.instance.host,
-        token = SessionStore.instance.token,
-        gateway = SessionStore.instance.aiHost;
-    final preview = await _rpc(
-        'tools/call', {'name': 'prepare_action', 'arguments': action},
-        host: host, token: token, gateway: gateway);
-    if (preview['fingerprint'] is! String || preview['expiresAt'] is! num)
-      throw ApiError('Ringkasan persetujuan tidak valid.', status: 502);
-    return {
-      ...preview,
-      'sessionHost': host,
-      'sessionToken': token,
-      'sessionGateway': s.aiHost
-    };
+  Future<Map<String, dynamic>> request(String method, String path,
+          [Map<String, dynamic>? body]) =>
+      _using((client, current) async {
+        final request = _request(method, path);
+        if (body != null) request.body = jsonEncode(body);
+        return _read(
+            await client.send(request).timeout(const Duration(seconds: 30)));
+      });
+  Future<Map<String, dynamic>> config() => _using((client, current) async {
+        final request = _request('GET', '/config');
+        // Public capability discovery must precede consent without sending a token.
+        request.headers.remove('Authorization');
+        request.headers.remove('x-akun-target');
+        return _read(
+            await client.send(request).timeout(const Duration(seconds: 20)));
+      });
+  Future<List<Map<String, dynamic>>> threads() async {
+    final result = await request('GET', '/threads');
+    if (result['threads'] is! List ||
+        !(result['threads'] as List).every(
+            (t) => t is Map && isAgentId(t['id']) && t['title'] is String)) {
+      throw ApiError('Daftar chat belum dapat dibaca. Coba muat ulang.');
+    }
+    return (result['threads'] as List)
+        .take(20)
+        .map((v) => Map<String, dynamic>.from(v as Map))
+        .toList();
   }
 
-  Future<Map<String, dynamic>> execute(
-      Map<String, dynamic> preview, String requestId) async {
-    final menu = aiToolMenus[preview['tool']];
-    if (menu == null ||
-        !AccessStore.instance.can(menu, 'initiate') ||
-        !AccessStore.instance.can('ai', 'initiate'))
-      throw ApiError('Profil izin tidak mengizinkan tindakan ini.',
+  Future<Map<String, dynamic>> createThread() =>
+      request('POST', '/threads', {});
+  Future<Map<String, dynamic>> thread(String id) =>
+      request('GET', _threadPath(id));
+  Future<Map<String, dynamic>> updateThread(
+          String id, Map<String, dynamic> values) =>
+      request('PATCH', _threadPath(id), values);
+  Future<void> deleteThread(String id) async {
+    await request('DELETE', _threadPath(id));
+  }
+
+  Future<Map<String, dynamic>> action(
+      String thread, Map<String, dynamic> proposal,
+      {String? decision, bool automatic = false}) async {
+    if (!isAgentId(proposal['proposalId']))
+      throw ApiError('Usulan tidak valid. Muat ulang chat.');
+    if (decision == 'approve' &&
+        (!aiToolMenus.containsKey(proposal['tool']) ||
+            !AccessStore.instance
+                .can(aiToolMenus[proposal['tool']]!, 'initiate'))) {
+      throw ApiError('Profil izin tidak mengizinkan perubahan ini.',
           status: 403);
-    if ((preview['expiresAt'] as num) < DateTime.now().millisecondsSinceEpoch)
-      throw ApiError('Usulan kedaluwarsa. Kirim ulang permintaan.',
-          status: 400);
-    final result = await _rpc(
-        'tools/call',
-        {
-          'name': preview['tool'],
-          'arguments': preview['arguments'],
-          '_meta': {
-            'approval': {
-              'fingerprint': preview['fingerprint'],
-              'expiresAt': preview['expiresAt'],
-              'requestId': requestId
-            }
-          }
-        },
-        host: preview['sessionHost'] as String,
-        token: preview['sessionToken'] as String,
-        gateway: preview['sessionGateway'] as String);
-    if (result['ok'] != true)
-      throw ApiError(
-          'Hasil penyimpanan belum terkonfirmasi. Periksa data sebelum mengulang.',
-          status: 502);
+    }
+    final result = await request(
+        decision == null ? 'GET' : 'POST',
+        '${_threadPath(thread)}/actions/${proposal['proposalId']}',
+        decision == null
+            ? null
+            : {'decision': decision, if (automatic) 'automatic': true});
+    if (!['pending', 'applying', 'applied', 'declined', 'expired', 'unknown']
+        .contains(result['status']))
+      throw ApiError('Status usulan belum dapat diverifikasi.');
     return result;
   }
-}
 
-String friendlyAiError(Object? code, Object? status) => switch (code) {
-      'AI_QUOTA_EXCEEDED' =>
-        'Kuota layanan AI belum mencukupi. Coba setelah kuota diperbarui.',
-      'AI_PROVIDER_AUTH' => 'Akses router AI perlu diperbarui oleh pengelola.',
-      'AI_MODEL_NOT_ALLOWED' =>
-        'Model AI yang dipilih belum tersedia untuk layanan ini.',
-      'AI_CONTEXT_LIMIT' =>
-        'Konteks terlalu panjang. Bersihkan percakapan lalu coba kembali.',
-      'AI_RATE_LIMIT' =>
-        'Layanan AI sedang membatasi permintaan. Coba beberapa saat lagi.',
-      _ => status == 401
-          ? 'Sesi kedaluwarsa. Silakan masuk kembali.'
-          : 'Layanan AI belum dapat merespons. Tidak ada perubahan yang disimpan.',
-    };
+  Future<AgentMessage> stream(String thread, AgentMessage user,
+          {required void Function(AgentStreamState) onUpdate,
+          bool regenerate = false,
+          String? continuationProposalId}) =>
+      _using((client, current) async {
+        _threadPath(thread);
+        if (user.text.trim().isEmpty || user.text.length > 2000)
+          throw ApiError('Pesan harus berisi 1–2.000 karakter.');
+        final request = _request('POST', '/chat')
+          ..headers['Accept'] = 'text/event-stream'
+          ..body = jsonEncode({
+            'threadId': thread,
+            'messages': [user.toJson()],
+            'trigger': regenerate ? 'regenerate-message' : 'submit-message',
+            if (user.metadata['attachment'] is Map)
+              'attachmentId': user.metadata['attachment']['id'],
+            if (continuationProposalId != null)
+              'continuationProposalId': continuationProposalId
+          });
+        final response =
+            await client.send(request).timeout(const Duration(seconds: 35));
+        if (response.statusCode != 200) {
+          await _read(response);
+          throw ApiError('Jawaban belum tersedia.');
+        }
+        if (!(response.headers['content-type'] ?? '')
+            .contains('text/event-stream')) {
+          await response.stream.drain<void>();
+          throw ApiError('Format stream asisten belum sesuai.', status: 502);
+        }
+        final state = AgentStreamState();
+        var bytes = 0;
+        final data = <String>[];
+        var done = false;
+        void dispatch() {
+          if (data.isEmpty) return;
+          final value = data.join('\n');
+          data.clear();
+          if (value == '[DONE]') {
+            done = true;
+            return;
+          }
+          final event = jsonDecode(value);
+          if (event is! Map) throw ApiError('Stream asisten tidak valid.');
+          state.accept(Map<String, dynamic>.from(event));
+          onUpdate(state);
+        }
+
+        final deadline = DateTime.now().add(const Duration(seconds: 310));
+        await for (final line in response.stream
+            .timeout(const Duration(seconds: 70))
+            .map((chunk) {
+              bytes += chunk.length;
+              if (bytes > 2 * 1024 * 1024 || DateTime.now().isAfter(deadline))
+                throw ApiError(
+                    'Analisis mencapai batas ukuran atau waktu. Coba persempit pertanyaan.');
+              return chunk;
+            })
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
+          if (!current()) throw AiCancelled();
+          if (line.isEmpty) {
+            dispatch();
+            if (done) break;
+          } else if (line.startsWith('data:'))
+            data.add(line.substring(5).replaceFirst(RegExp(r'^ '), ''));
+        }
+        dispatch();
+        if (!state.finished ||
+            (state.message.text.trim().isEmpty &&
+                state.message.proposals.isEmpty))
+          throw ApiError('Jawaban terputus. Muat ulang riwayat atau coba lagi.',
+              status: 502);
+        return state.message;
+      });
+  Future<Map<String, dynamic>> upload(
+          String thread, Uint8List bytes, String name, String mediaType,
+          {String? id, int? page}) =>
+      _using((client, current) async {
+        if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024)
+          throw ApiError('Ukuran file harus 1 byte hingga 5 MB.');
+        if (id != null &&
+            (!isAgentId(id) || page == null || page < 1 || page > 10))
+          throw ApiError('Halaman lampiran tidak valid.');
+        final request = _request('POST',
+            '${_threadPath(thread)}/attachments${id == null ? '' : '/$id/pages/$page'}')
+          ..headers['Content-Type'] = mediaType
+          ..headers['x-file-name'] = Uri.encodeComponent(name)
+          ..bodyBytes = bytes;
+        final result = await _read(
+            await client.send(request).timeout(const Duration(seconds: 180)),
+            timeout: const Duration(seconds: 180));
+        if (!isAgentId(result['id']) ||
+            result['name'] is! String ||
+            !['application/pdf', 'image/jpeg', 'image/png']
+                .contains(result['mediaType']) ||
+            result['pages'] is! int ||
+            result['pages'] < 1 ||
+            result['pages'] > 10 ||
+            result['ready'] is! bool ||
+            result['ocrPages'] is! List ||
+            !(result['ocrPages'] as List)
+                .every((p) => p is int && p >= 1 && p <= result['pages']))
+          throw ApiError(
+              'Data lampiran belum dapat diverifikasi. Unggah kembali.');
+        return result;
+      });
+  Future<void> discardAttachment(String thread, String id) async {
+    if (!isAgentId(id)) return;
+    await request('DELETE', '${_threadPath(thread)}/attachments/$id');
+  }
+}

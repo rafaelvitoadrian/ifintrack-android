@@ -1,20 +1,15 @@
-/// config.dart - Single source of truth, disalin dari src/config/index.js,
-/// src/config/notes.js dan src/config/apiDocs.js (web React).
-/// TIDAK ADA endpoint yang dibuat/diubah; semua path dari akunkeuangan-service-v2.
+/// Path API mengikuti akunkeuangan-service-v2; host dapat diganti saat build.
 
 class Cfg {
   static const String defaultHost = String.fromEnvironment('API_HOST',
-      defaultValue: 'https://api-fintrack.rafaelvito.online');
-  // Gateway AI hidup di server UI Node (serve.js), bukan di backend Spring.
-  // Di mobile tidak ada proxy same-origin, jadi alamat gateway UI diisi terpisah.
-  static const String defaultAiHost =
-      String.fromEnvironment('AI_GATEWAY_HOST', defaultValue: '');
-  static const String aiPrefix = '/__akun/ai';
+      defaultValue: 'https://dev-ifintrack.rafaelvito.online');
+  static const String defaultAiHost = String.fromEnvironment('AGENT_HOST',
+      defaultValue: 'https://akunkeuangan-finance-agent.bloksbgt.workers.dev');
+  static const String aiPrefix = '/__akun/agent';
 
   static const int requestTimeoutMs = 30000;
-  // Timeout tulis: POST akun ~63s, PUT ~84s, POST/PUT user ~45-60s.
-  // Jangan pakai timeout baca untuk tulis - server tetap memproses walau
-  // client menyerah, retry manual berisiko data ganda.
+  // Server dapat tetap memproses setelah timeout; retry tulis berisiko duplikasi.
+  // Timeout tulis lebih panjang mengakomodasi operasi akun/user yang lambat.
   static const int writeTimeoutMs = 240000;
   static const int tokenTtlMinutes = 120;
 
@@ -81,8 +76,7 @@ const Map<String, String> kNotes = {
           'untuk akun, jadi baris seperti itu tidak bisa dibersihkan lewat API. Perbaikan '
           'harus di sisi backend.',
   'akunUpdateNote':
-      'Backend membuat REVISI baru; identRevision akan bertambah. Nomor rekening dan saldo '
-          'otomatis dipertahankan. Activation type wajib dipilih. Butuh ~85 detik.',
+      'Nomor rekening dan saldo dipertahankan saat informasi kantong diperbarui.',
   'userCreateNote':
       'Email WAJIB diisi karena login mencari user berdasarkan kolom itu. Password '
           'dikirim plaintext lalu di-hash SHA-1 + salt oleh server. Butuh ~45 detik.',
@@ -94,10 +88,10 @@ const Map<String, String> kNotes = {
   'userDeleteNote':
       'Hanya revisi berstatus Ready dengan revisionEffectiveFrom kosong yang bisa '
           'dihapus. Master selalu gagal HTTP 500 - hapus manual di database.',
-  'categoryImmutables': 'Immutable saat update: id, createdDate, updatedDate.',
+  'categoryImmutables':
+      'Tanggal pembuatan kategori tetap mengikuti pencatatan awal.',
   'transaksiImmutables':
-      'Immutable saat update: id, createdDate, updatedDate, externalreference, '
-          'internalreference.',
+      'Tanggal pencatatan dan referensi transaksi tetap mengikuti data awal.',
   'identityIsEmail':
       'Kedua endpoint login mencari user berdasarkan kolom EMAIL. Kolom identitas '
           'diisi dengan email yang terdaftar.',
@@ -114,9 +108,7 @@ const Map<String, String> kNotes = {
   'fileUploadAuth':
       'Selain JWT, endpoint upload mensyaratkan header "roles" (nilai dari '
           'filetransfer.roles) dan header "filter" berformat PARTICIPANT:<nama>.',
-  'themeNote':
-      'Terang mengikuti referensi iFintract (latar krem #F8F7F2, hijau #154734, '
-          'aksen emas #E7C377). Gelap memakai navy #0A1219 dengan aksen amber #F0A315.',
+  'themeNote': 'Pilih terang, gelap, atau ikuti pengaturan tampilan perangkat.',
   'debugNote':
       'Mode debug hanya alat bantu diagnosis. Data mentah bisa memuat informasi '
           'pribadi (nama akun, nomor rekening, nominal). Matikan lagi setelah selesai '

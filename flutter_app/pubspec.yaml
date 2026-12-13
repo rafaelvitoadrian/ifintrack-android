@@ -1,7 +1,7 @@
 name: akunkeuangan_mobile
 description: Akun Keuangan mobile (Flutter) - migrasi dari akunkeuangan-web-react.
 publish_to: 'none'
-version: 1.4.0+9
+version: 1.5.0+13
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -27,7 +27,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/PlusJakartaSans-OFL.txt
   fonts:
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans.ttf
+          weight: 400
+        - asset: assets/fonts/PlusJakartaSans.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans.ttf
+          weight: 700
+        - asset: assets/fonts/PlusJakartaSans.ttf
+          weight: 800
     # Hanya 2 bobot (324 KB) alih-alih 4 (632 KB). Bobot 500/700 otomatis
     # memakai berkas terdekat yang tersedia sehingga tampilan tetap konsisten
     # tanpa menambah ukuran APK.

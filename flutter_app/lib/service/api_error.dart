@@ -1,5 +1,4 @@
-/// service/api_error.dart - Padanan services/authError.js (web):
-/// kelas error API + penanda error proxy + ekstraksi pesan server.
+/// Membedakan kegagalan koneksi dari respons error backend.
 library;
 
 import 'diagnostics.dart';
@@ -39,14 +38,8 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
-/// extractMessage web: pesan dari body error/message/detail, atau teks pendek,
-/// atau pesan baku per status HTTP.
-///
-/// `response` ikut dibaca: beberapa controller backend (mis.
-/// /api/v2/user dengan akses kurang) membalas
-/// `{"response":"User have insufficient accesslevel for function ..."}`
-/// tanpa field error/message, sehingga tanpa ini pengguna hanya melihat
-/// "Request gagal (406)" tanpa sebab.
+/// Controller izin dapat menaruh pesan penolakan pada field response,
+/// tanpa field error/message/detail yang biasanya dipakai.
 String extractMessage(Object? payload, int status, String method, String path) {
   if (payload is Map) {
     for (final k in ['error', 'message', 'detail', 'response']) {

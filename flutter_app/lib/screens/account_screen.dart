@@ -1,11 +1,5 @@
-/// screens/account_screen.dart - "Kantong" mengikuti showcase Fintrack:
-/// kartu dompet berwarna (gradient per kantong), pencarian, dan aksi
-/// buat/ubah/detail/pakai.
-///
-/// Aturan backend dipertahankan dari versi web:
-///   - edit WAJIB freshAkun() dulu (lifecycleEntity.identEntity harus benar);
-///   - saldo read-only (dipaksa server); accountType wajib saat create;
-///   - create TIDAK boleh mengirim lifecycleEntity.identEntity.
+/// Edit mengambil revisi terbaru; saldo dan nomor rekening ditentukan server.
+/// Create memerlukan accountType dan tidak membawa lifecycleEntity.identEntity.
 library;
 
 import 'package:flutter/material.dart';
@@ -35,35 +29,6 @@ class _AccountScreenState extends State<AccountScreen> {
   String _search = '';
   int _shown = 30;
   bool _onlyActive = false;
-
-  /// Gradient kartu dompet, diputar per indeks (gaya showcase).
-  static const _walletGradients = <LinearGradient>[
-    LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF1C5C43), Color(0xFF154734)],
-    ),
-    LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFFF6B93B), Color(0xFFDA6D09)],
-    ),
-    LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF2A6F94), Color(0xFF154466)],
-    ),
-    LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF3C4A56), Color(0xFF1B242B)],
-    ),
-    LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [Color(0xFF7A5AF8), Color(0xFF4B32C3)],
-    ),
-  ];
 
   @override
   void initState() {
@@ -109,12 +74,8 @@ class _AccountScreenState extends State<AccountScreen> {
         return false;
       }
       if (q.isEmpty) return true;
-      return [
-        'name',
-        'accountNumber',
-        if (diagnosticsAllowed) 'id',
-        'description'
-      ].any((k) => '${a[k] ?? ''}'.toLowerCase().contains(q));
+      return ['name', 'accountNumber', 'description']
+          .any((k) => '${a[k] ?? ''}'.toLowerCase().contains(q));
     }).toList();
   }
 
@@ -244,7 +205,7 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
             child: KvList(dense: true, pairs: [
               ('Saldo (read-only)', fmtMoney(fresh['saldo'])),
-              ('No. rekening', '${fresh['accountNumber'] ?? '—'}'),
+              ('No. rekening', '${fresh['accountNumber'] ?? 'Belum ada'}'),
             ]),
           ),
         ],
@@ -278,20 +239,12 @@ class _AccountScreenState extends State<AccountScreen> {
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             KvList(pairs: [
-              ('ID', '${fresh['id']}'),
-              ('No. rekening', '${fresh['accountNumber'] ?? '—'}'),
-              ('Deskripsi', '${fresh['description'] ?? '—'}'),
+              ('No. rekening', '${fresh['accountNumber'] ?? 'Belum ada'}'),
+              ('Deskripsi', '${fresh['description'] ?? 'Belum ada'}'),
               ('Tipe akun', '${fresh['accountType']}'),
               ('Status', activationLabel(fresh['identActivationType'])),
               ('Saldo', fmtMoney(fresh['saldo'])),
               ('Efektif', fmtDateTime(effectiveDate(fresh))),
-              ('identRevision', '${fresh['identRevision']}'),
-              (
-                'identMaster',
-                fresh['identMaster'] == null
-                    ? 'master'
-                    : '${fresh['identMaster']}'
-              ),
             ]),
             const SizedBox(height: 10),
             RawJsonSection(value: fresh),
@@ -323,8 +276,11 @@ class _AccountScreenState extends State<AccountScreen> {
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(safeErrorText(message)),
-      backgroundColor: error ? AppColors.expense : null,
+      content: Text(safeErrorText(message),
+          style: error
+              ? TextStyle(color: Theme.of(context).colorScheme.onError)
+              : null),
+      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
     ));
   }
 
@@ -338,29 +294,57 @@ class _AccountScreenState extends State<AccountScreen> {
         children: [
           PageHeader(
             title: 'Kantong Saya',
-            subtitle:
-                '${(_list ?? []).length} kantong · total ${fmtMoney(_totalSaldo)}',
+            subtitle: 'Kelola kantong dan rekening Anda.',
             actions: [
               FilledButton.icon(
                 onPressed: AccessStore.instance.can('akun', 'initiate')
                     ? _openCreate
                     : null,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 42),
+                  minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Kantong'),
+                label: const Text('Tambah'),
               ),
             ],
           ),
-
-          // Pencarian + filter
+          if (_list != null) ...[
+            HeroCard(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Row(children: [
+                    const Expanded(
+                        child: Text('Total saldo terkelola',
+                            style: TextStyle(
+                                color: Color(0xFFBBDECF),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600))),
+                    Text('${_list!.length} kantong',
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 12)),
+                  ]),
+                  const SizedBox(height: 16),
+                  Text(fmtMoney(_totalSaldo, wrap: true),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          height: 1.2,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  const Text(
+                      'Jumlah saldo seluruh kantong yang dapat Anda akses.',
+                      style: TextStyle(color: Color(0xFFBBDECF), fontSize: 12)),
+                ])),
+            const SizedBox(height: 20),
+          ],
           Row(children: [
             Expanded(
               child: TextField(
                 decoration: const InputDecoration(
-                  hintText: 'Cari kantong…',
+                  labelText: 'Cari kantong',
+                  hintText: 'Nama atau nomor rekening',
                   prefixIcon: Icon(Icons.search_rounded, size: 19),
                 ),
                 onChanged: (v) => setState(() {
@@ -382,7 +366,6 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
           ]),
           const SizedBox(height: 14),
-
           WithLoading(
             loading: _loading,
             error: _error,
@@ -394,12 +377,10 @@ class _AccountScreenState extends State<AccountScreen> {
                     child: EmptyState(
                       icon: Icons.wallet_outlined,
                       text: (_list ?? []).isEmpty
-                          ? 'Daftar kantong tidak bisa dimuat'
+                          ? 'Belum ada kantong'
                           : 'Tidak ada kantong yang cocok',
                       hint: (_list ?? []).isEmpty
-                          ? 'Endpoint daftar akun sedang bermasalah. Kantong aktif yang '
-                              'sudah dipilih tetap bisa dipakai lewat tab Transaksi, '
-                              'Analitik, dan Beranda.'
+                          ? 'Tambahkan kantong untuk mulai mencatat keuangan Anda.'
                           : 'Ubah kata kunci atau matikan filter.',
                       action: (_list ?? []).isEmpty
                           ? OutlinedButton.icon(
@@ -416,8 +397,6 @@ class _AccountScreenState extends State<AccountScreen> {
                         padding: const EdgeInsets.only(bottom: 11),
                         child: _WalletCard(
                           account: rows[i],
-                          gradient:
-                              _walletGradients[i % _walletGradients.length],
                           active: toNum(rows[i]['id'])?.toInt() ==
                               AppStore.instance.activeAccountId,
                           onTap: () => _openDetail(rows[i]),
@@ -444,10 +423,8 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 }
 
-/// Kartu dompet berwarna (gaya showcase "Dompet Utama / Tabungan / Investasi").
 class _WalletCard extends StatelessWidget {
   final Map<String, dynamic> account;
-  final LinearGradient gradient;
   final bool active;
   final VoidCallback onTap;
   final VoidCallback onUse;
@@ -455,7 +432,6 @@ class _WalletCard extends StatelessWidget {
 
   const _WalletCard({
     required this.account,
-    required this.gradient,
     required this.active,
     required this.onTap,
     required this.onUse,
@@ -469,140 +445,134 @@ class _WalletCard extends StatelessWidget {
     final description = '${account['description'] ?? ''}';
     final status = toNum(account['identActivationType']);
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.xl),
+    final foreground = Theme.of(context).colorScheme.onSurface;
+    return AppCard(
       onTap: onTap,
-      child: HeroCard(
-        gradient: gradient,
-        padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.account_balance_wallet_rounded,
-                  size: 18, color: Colors.white),
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      description.isEmpty ? 'Kantong keuangan' : description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.white.withValues(alpha: 0.78),
-                      ),
-                    ),
-                  ]),
-            ),
-            if (active)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: const Text(
-                  'AKTIF',
-                  style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 0.6,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz_rounded,
-                  color: Colors.white.withValues(alpha: 0.9), size: 20),
-              padding: EdgeInsets.zero,
-              onSelected: (v) {
-                if (v == 'use') onUse();
-                if (v == 'edit') onEdit();
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                    value: 'use', child: Text('Pakai kantong ini')),
-                if (AccessStore.instance.can('akun', 'initiate'))
-                  const PopupMenuItem(value: 'edit', child: Text('Ubah')),
-              ],
-            ),
-          ]),
-          const SizedBox(height: 14),
-          FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                fmtMoney(account['saldo']),
-                style: const TextStyle(
-                  fontFamily: 'Poppins',
-                  fontSize: 23,
-                  height: 1.1,
+            child: Icon(Icons.account_balance_wallet_rounded,
+                size: 20,
+                color: Theme.of(context).colorScheme.onPrimaryContainer),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTypography.family,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.6,
-                  color: Colors.white,
+                  color: foreground,
                 ),
-              )),
-          const SizedBox(height: 10),
-          Row(children: [
-            Icon(Icons.credit_card_rounded,
-                size: 12, color: Colors.white.withValues(alpha: 0.75)),
-            const SizedBox(width: 5),
-            Expanded(
-                child: Text(
-              number,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontSize: 10.5,
-                letterSpacing: 0.3,
-                color: Colors.white.withValues(alpha: 0.85),
               ),
-            )),
-            const SizedBox(width: 8),
+              Text(
+                number,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ]),
+          ),
+          if (active)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
+                color: Theme.of(context).colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Text(
-                status == 1 ? 'Aktif' : 'Status $status',
+                'Dipilih',
                 style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withValues(alpha: 0.95),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
                 ),
               ),
             ),
-          ]),
+          PopupMenuButton<String>(
+            tooltip: 'Kelola $name',
+            icon: Icon(Icons.more_vert_rounded,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                size: 20),
+            padding: EdgeInsets.zero,
+            onSelected: (v) {
+              if (v == 'use') onUse();
+              if (v == 'edit') onEdit();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                  value: 'use', child: Text('Pakai kantong ini')),
+              if (AccessStore.instance.can('akun', 'initiate'))
+                const PopupMenuItem(value: 'edit', child: Text('Ubah')),
+            ],
+          ),
         ]),
-      ),
+        const SizedBox(height: 20),
+        Text('Saldo kantong', style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 4),
+        Text(
+          fmtMoney(account['saldo'], wrap: true),
+          semanticsLabel: fmtMoney(account['saldo']),
+          style: TextStyle(
+            fontFamily: AppTypography.family,
+            fontSize: 23,
+            height: 1.1,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+            color: foreground,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+              child: Text(
+            description.isEmpty ? 'Kantong keuangan' : description,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTypography.family,
+              fontSize: 12,
+              letterSpacing: 0.3,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          )),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: Text(
+              status == 1 ? 'Aktif' : 'Status $status',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ),
+        ]),
+      ]),
     );
   }
 }
 
-/// Dropdown status aktivasi (1/2/4/5).
 class _ActivationField extends StatefulWidget {
   final int value;
   final ValueChanged<int> onChanged;
@@ -683,7 +653,6 @@ class _ToggleIcon extends StatelessWidget {
   }
 }
 
-/// Dialog form dengan header + catatan backend.
 class _FormDialog extends StatelessWidget {
   final String title;
   final String? subtitle;

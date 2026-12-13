@@ -1,17 +1,11 @@
-/// service/payload.dart - Padanan services/payload.js (web): builder payload
-/// create/update akun & user dengan aturan backend yang WAJIB dijaga:
-///   - lifecycle wajib via lifecycleEntity.identEntity (bukan id level atas)
-///   - activationType wajib lewat identActivationType (null -> HTTP 500)
-///   - accountType wajib saat create akun (nomor rekening dibentuk server)
-///   - lifecycleEntity.identEntity DILARANG saat create
-///   - saldo, idUser, accountNumber TIDAK PERNAH dikirim (ditimpa server)
+/// Backend memerlukan lifecycleEntity dan activationType.identActivationType.
+/// Create tidak membawa identEntity; update memakai identEntity dan revisi terbaru.
 library;
 
 import '../config.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart' show toApiDateTime, dateOnly;
 
-/// compact web: buang null / '' dari payload.
 Map<String, dynamic> compact(Map<String, dynamic> obj) {
   final out = <String, dynamic>{};
   obj.forEach((k, v) {
@@ -23,7 +17,7 @@ Map<String, dynamic> compact(Map<String, dynamic> obj) {
 Map<String, dynamic> activationType(Object? value) =>
     {'identActivationType': toNum(value) ?? 1};
 
-/// Create: TANPA identEntity (dilarang saat create).
+/// Backend melarang identEntity pada create.
 Map<String, dynamic> lifecycleForCreate(
     {Object? activationTypeValue, Object? requestedActivationDate}) {
   final lifecycle = <String, dynamic>{
@@ -34,7 +28,7 @@ Map<String, dynamic> lifecycleForCreate(
   return {'lifecycleEntity': lifecycle};
 }
 
-/// Update: identEntity + identRevision WAJIB dari record fresh dari server.
+/// Update memerlukan identEntity dan identRevision dari detail terbaru.
 Map<String, dynamic> lifecycleForUpdate(Map<String, dynamic> record,
     {Object? activationTypeValue, Object? requestedActivationDate}) {
   final id = record['id'];
@@ -51,7 +45,7 @@ Map<String, dynamic> lifecycleForUpdate(Map<String, dynamic> record,
   return {'lifecycleEntity': lifecycle};
 }
 
-/// POST /api/v1/akunkeuangan
+/// accountType wajib; saldo, pemilik, dan nomor rekening ditentukan server.
 Map<String, dynamic> akunCreate(Map<String, dynamic> values) {
   final accountType = toNum(values['accountType']);
   if (accountType == null || accountType <= 0) {
@@ -68,7 +62,6 @@ Map<String, dynamic> akunCreate(Map<String, dynamic> values) {
   };
 }
 
-/// PUT /api/v1/akunkeuangan
 Map<String, dynamic> akunUpdate(
     Map<String, dynamic> record, Map<String, dynamic> values) {
   return {
@@ -80,7 +73,6 @@ Map<String, dynamic> akunUpdate(
   };
 }
 
-/// POST /api/v2/user
 Map<String, dynamic> userCreate(Map<String, dynamic> values) {
   final password = '${values['password'] ?? ''}';
   if (password.isEmpty)
@@ -125,14 +117,8 @@ Map<String, dynamic> userUpdate(
   };
 }
 
-/// Payload transaksi (POST).
-///
-/// BEDA PENTING dari web: `idAkunKeuangan` WAJIB dikirim.
-/// Tanpa field itu backend menyimpan transaksi dengan idAkunKeuangan = null
-/// sehingga transaksi tidak pernah muncul di
-/// GET /api/v1/transaksikeuangan/lists?idAkun=... (sudah diverifikasi
-/// langsung ke 192.168.100.210:9090). Bentuk `akunKeuangan: {id}` TIDAK
-/// dipakai backend - harus field datar `idAkunKeuangan`.
+/// Backend memakai field datar idAkunKeuangan, bukan akunKeuangan: {id}.
+/// Tanpanya, transaksi tersimpan tetapi tidak muncul pada daftar kantong.
 Map<String, dynamic> transaksiCreate({
   required String name,
   required String description,
@@ -156,10 +142,7 @@ Map<String, dynamic> transaksiCreate({
   return payload;
 }
 
-/// Payload transaksi (PUT).
-///
-/// `idAkunKeuangan` ikut dikirim supaya baris lama yang terlanjur tersimpan
-/// tanpa kantong (idAkunKeuangan null) ikut terpaut saat disunting.
+/// Kirim idAkunKeuangan agar transaksi lama tanpa kantong terpaut saat disunting.
 Map<String, dynamic> transaksiUpdate({
   required Object id,
   required String name,
@@ -184,7 +167,6 @@ Map<String, dynamic> transaksiUpdate({
   return payload;
 }
 
-/// Payload kategori (POST/PUT) - web KategoriPage.
 Map<String, dynamic> kategoriPayload({
   Object? id,
   required String name,

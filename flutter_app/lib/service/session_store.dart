@@ -1,10 +1,5 @@
-/// service/session_store.dart - Padanan store/sessionStore.js (Zustand) +
-/// store/dailyScheduleStore.js. Perbedaan penting dari web:
-///   - Token disimpan di flutter_secure_storage (terenkripsi), bukan
-///     localStorage web yang plain.
-///   - Identitas/host/mode login disimpan di secure storage juga (nilai tidak
-///     sensitif, tapi satu mekanisme lebih sederhana).
-///   - TTL fallback tetap 120 menit bila JWT tidak membawa exp.
+/// Sesi memakai secure storage; token tidak disalin ke berkas preferensi.
+/// JWT tanpa exp memakai TTL fallback dari konfigurasi.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -17,7 +12,7 @@ const _sessionKeys = {
   'host': 'akun.session.host',
   'identity': 'akun.session.identity',
   'loginMode': 'akun.session.loginMode',
-  'aiHost': 'akun.ai.host',
+  'aiHost': 'akun.agent.host',
   'debug': 'akun.ui.debug',
   'rawJson': 'akun.ui.rawJson',
   'theme': 'akun.ui.theme',
@@ -30,10 +25,9 @@ class SessionStore extends ChangeNotifier {
   /// Dua lapis: Keystore (utama) + berkas privat (cadangan). Lihat kv_store.dart.
   final _storage = KvStore.instance;
 
-  /// Akses penyimpanan untuk store lain (mis. AppStore menyimpan kantong aktif).
   KvStore get storage => _storage;
 
-  /// True bila sesi dibaca dari berkas cadangan karena Keystore rusak.
+  /// Menandai preferensi yang memakai cadangan saat Keystore tidak tersedia.
   bool get storageDegraded => _storage.usingFallback;
 
   String _host = Cfg.defaultHost;
@@ -54,11 +48,9 @@ class SessionStore extends ChangeNotifier {
   int get loginAt => _loginAt;
   String get aiHost => _aiHost;
 
-  /// Mode debug: menampilkan panel raw JSON di layar detail dan mencatat
-  /// seluruh request/response di Log API.
+  /// Preferensi debug tidak menggantikan izin API Logging dari backend.
   bool get debugMode => _debugMode;
 
-  /// Sub-tombol mode debug: tampilkan raw JSON pada dialog detail.
   bool get showRawJson => _showRawJson;
   String get themeMode => _themeMode;
   bool get loaded => _loaded;
@@ -83,19 +75,42 @@ class SessionStore extends ChangeNotifier {
       final loginAt = all['akun.session.loginAt'];
       final host = all[_sessionKeys['host']!];
       final identity = all[_sessionKeys['identity']!];
-      final aiHost = all[_sessionKeys['aiHost']!];
+      final aiHost = all['akun.agent.host'];
       final debug = all[_sessionKeys['debug']!];
       final rawJson = all[_sessionKeys['rawJson']!];
       final theme = all[_sessionKeys['theme']!];
       _token = token ?? '';
       _loginAt = int.tryParse(loginAt ?? '') ?? 0;
-      _host = normalizeHost((host ?? '').isEmpty ? Cfg.defaultHost : host!);
+      final savedHost =
+          normalizeHost((host ?? '').isEmpty ? Cfg.defaultHost : host!);
+      final migrateDefault =
+          savedHost == 'https://api-fintrack.rafaelvito.online' &&
+              savedHost != Cfg.defaultHost;
+      _host = migrateDefault ? Cfg.defaultHost : savedHost;
+      if (migrateDefault) {
+        // A token from the old backend must never be sent to the new origin.
+        _token = '';
+        _loginAt = 0;
+        await _storage.delete('akun.session.token');
+        await _storage.delete('akun.session.loginAt');
+        await _storage.write(_sessionKeys['host']!, _host);
+      }
       _identity = identity ?? '';
       _loginMode = 'v2';
-      _aiHost = (aiHost ?? '').trim().isEmpty
+      _aiHost = aiHost == null
           ? Cfg.defaultAiHost
-          : normalizeHost(aiHost!);
-      if (_aiHost == 'http://192.168.100.210:3000') _aiHost = Cfg.defaultAiHost;
+          : aiHost.trim().isEmpty
+              ? ''
+              : normalizeHost(aiHost);
+      // Old gateway preferences cannot override the agent-service contract.
+      for (final key in [
+        'akun.ai.host',
+        'akun.ai.routerBase',
+        'akun.ai.routerModel',
+        'akun.ai.cloudGatewayMigration'
+      ]) {
+        if (all.containsKey(key)) await _storage.delete(key);
+      }
       _debugMode = debug == '1';
       _showRawJson = rawJson != '0';
       _themeMode = (theme == 'dark' || theme == 'system') ? theme! : 'light';
@@ -112,14 +127,33 @@ class SessionStore extends ChangeNotifier {
   }
 
   Future<void> setHost(String raw) async {
-    _host = normalizeHost(raw);
+    final nextHost = normalizeHost(raw);
+    if (nextHost != _host) {
+      _token = '';
+      _loginAt = 0;
+      await _storage.delete('akun.session.token');
+      await _storage.delete('akun.session.loginAt');
+    }
+    _host = nextHost;
     await _write(_sessionKeys['host']!, _host);
     notifyListeners();
   }
 
   Future<void> setAiHost(String raw) async {
+    final uri = Uri.tryParse(raw.trim());
+    if (raw.trim().isNotEmpty &&
+        (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty ||
+            uri.hasQuery ||
+            uri.hasFragment ||
+            (uri.path.isNotEmpty && uri.path != '/'))) {
+      throw ArgumentError(
+          'Isi origin HTTPS agent-service tanpa path atau key.');
+    }
     _aiHost = raw.trim().isEmpty ? '' : normalizeHost(raw);
-    await _write(_sessionKeys['aiHost']!, _aiHost);
+    await _write('akun.agent.host', _aiHost);
     notifyListeners();
   }
 
@@ -153,7 +187,6 @@ class SessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// setSession + persist (padanan setSession & clearSession web).
   Future<void> setSession(String token, String identity, {int? loginAt}) async {
     _token = token;
     _identity = identity.isNotEmpty ? identity : _identity;
@@ -197,11 +230,11 @@ class SessionStore extends ChangeNotifier {
   Map<String, dynamic>? get jwtPayload =>
       _token.isEmpty ? null : decodeJwt(_token);
 
-  /// clearAllUiData (web): hapus semua key UI.
   Future<void> clearAllUiData() async {
     for (final k in _sessionKeys.values) {
       await _storage.delete(k);
     }
+    await _storage.delete('akun.agent.host');
     await clearSession();
     _host = Cfg.defaultHost;
     _identity = '';

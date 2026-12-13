@@ -1,23 +1,5 @@
-/// service/kv_store.dart - Penyimpanan key-value dua lapis.
-///
-/// Lapis 1 (utama): flutter_secure_storage (Android Keystore / EncryptedShared
-/// Preferences). Ini yang dipakai bila perangkat sehat.
-///
-/// Lapis 2: berkas preferensi privat. Token/identitas tidak disalin ke berkas.
-/// Diperlukan karena sebagian perangkat/emulator (mis. BlueStacks Android 9)
-/// punya master key Keystore yang rusak permanen:
-///
-///     android.security.KeyStoreException: Incompatible purpose
-///     the master key android-keystore://_androidx_security_master_key_
-///     exists but is unusable
-///
-/// Pada kondisi itu setiap baca/tulis secure storage gagal, sehingga sesi
-/// login hilang setiap aplikasi ditutup dan startup tertahan oleh retry.
-///
-/// Catatan keamanan: berkas cadangan berada di penyimpanan privat aplikasi
-/// (/data/data/<package>/files), tidak bisa dibaca aplikasi lain tanpa root.
-/// Tingkat perlindungannya lebih rendah dari Keystore, jadi lapis ini hanya
-/// menulis bila lapis utama benar-benar tidak bisa dipakai.
+/// Keystore menjadi penyimpanan utama; berkas privat mencadangkan preferensi.
+/// Token dan identitas tetap di Keystore atau memori saat Keystore gagal.
 library;
 
 import 'dart:convert' show jsonDecode, jsonEncode;
@@ -37,16 +19,14 @@ class KvStore {
   final _secure = const FlutterSecureStorage(
     aOptions: AndroidOptions(
       encryptedSharedPreferences: true,
-      // Bersihkan master key yang rusak alih-alih gagal terus.
+      // BlueStacks dapat meninggalkan master key dengan purpose tidak kompatibel.
       resetOnError: true,
     ),
   );
 
-  /// false bila lapis utama terbukti tidak bisa dipakai.
   bool _secureUsable = true;
   bool get secureUsable => _secureUsable;
 
-  /// true bila data terakhir dibaca/ditulis lewat berkas cadangan.
   bool _usingFallback = false;
   bool get usingFallback => _usingFallback;
 
@@ -146,10 +126,7 @@ class KvStore {
     return _memory!;
   }
 
-  /// Tulis satu nilai.
-  ///
-  /// Preferensi boleh memakai berkas cadangan. Token dan identitas hanya
-  /// berada di secure storage atau memori selama proses bila Keystore gagal.
+  /// Penulisan diserialkan agar snapshot memori dan cadangan tidak tertimpa.
   Future<void> write(String key, String value) =>
       _serialize(() => _write(key, value));
 

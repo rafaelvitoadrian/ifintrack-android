@@ -186,6 +186,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Kuartalan'), findsOneWidget);
           await tester.ensureVisible(find.text('Tahunan'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Tahunan'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);

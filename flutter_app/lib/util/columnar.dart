@@ -1,21 +1,17 @@
-/// util/columnar.dart - Padanan utils/columnar.js (web): parser respons
-/// text/plain Daily Schedule. Format terverifikasi terhadap service
-/// 192.168.100.210:9091:
-///   - Content-Type HANYA text/plain; Accept: application/json -> HTTP 406.
-///   - Baris pertama = deskriptor kolom "Name=..;Type=..", pemisah TAB.
-///   - Type: 1 varchar, 2 timestamp, 4 integer, 6 string.
-///   - Jumlah kolom per baris TIDAK selalu sama; dipasangkan per posisi.
+/// Parser respons tabular text/plain; Accept application/json dapat ditolak 406.
+/// Header Name/Type dipisahkan TAB; baris dengan jumlah kolom berbeda tetap posisional.
 
 final _descriptorHead = RegExp(r'^Name=[^;\t]+;Type=-?\d+');
 final _descriptorPair = RegExp(r'Name=([^;\t]+);Type=(-?\d+)');
 
+/// Type backend: 1 varchar, 2 timestamp, 4 angka, 6 string.
 class ColumnSpec {
   final String name;
   final int type;
   const ColumnSpec(this.name, this.type);
 }
 
-/// "Name=id;Type=4;Visibility=3\t..." -> [Column]
+/// Metadata setelah Type, seperti Visibility, diabaikan.
 List<ColumnSpec> parseColumnDescriptor(String desc) {
   final cols = <ColumnSpec>[];
   for (final m in _descriptorPair.allMatches(desc)) {
@@ -103,9 +99,8 @@ List<Map<String, dynamic>> _parseCsvFallback(List<String> lines) {
   }).toList();
 }
 
-/// Normalisasi bentuk respons list yang belum seragam (padanan rowsOf):
-/// [...] | {data|rows|records|content|items|result: [...]} | "" | null |
-/// objek tunggal | string columnar.
+/// Respons daftar dapat berupa pembungkus data/rows/records/content/items/result,
+/// objek tunggal, teks columnar, daftar langsung, atau nilai kosong.
 List<Map<String, dynamic>> rowsOf(Object? data) {
   if (data == null || data == '') return [];
   if (data is List) {

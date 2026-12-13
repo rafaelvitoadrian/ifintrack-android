@@ -26,7 +26,7 @@ test('unknown hosts and missing credentials cannot reach backend/provider',async
  try{
   const denied=await originalFetch(base+'/__akun/ai/chat',{method:'POST',body:JSON.stringify({target:'http://example.com',token:'test',question:'hello'})});assert.equal(denied.status,403);
   const unauth=await originalFetch(base+'/__akun/ai/chat',{method:'POST',body:JSON.stringify({target:backend,question:'hello'})});assert.equal(unauth.status,401);
-  const deployed=await originalFetch(base+'/__akun/ai/chat',{method:'POST',body:JSON.stringify({target:'https://api-fintrack.rafaelvito.online',question:'hello'})});assert.equal(deployed.status,401,'Configured production backend must pass the host check but still require login');
+  const deployed=await originalFetch(base+'/__akun/ai/chat',{method:'POST',body:JSON.stringify({target:'https://dev-ifintrack.rafaelvito.online',question:'hello'})});assert.equal(deployed.status,401,'Configured backend must pass the host check but still require login');
   global.fetch=async()=>new Response(JSON.stringify(profiles('View')),{headers:{'Content-Type':'application/json'}});
   const view=await originalFetch(base+'/__akun/ai/chat',{method:'POST',body:JSON.stringify({target:backend,token:'test',question:'hello'})});assert.equal(view.status,403);
  }finally{global.fetch=originalFetch;await new Promise(r=>server.close(r));}
@@ -50,4 +50,34 @@ test('MCP tool preview never performs a business write and rejects wrong directi
 test('stages expose observable operations only',()=>{
  assert.deepEqual(stage('context.account'),['context','Membaca data rekening']);
  assert.equal(stage('reasoning'),undefined);
+});
+
+test('model discovery verifies API Logging before contacting provider',async()=>{
+ const server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ let grant=false,providerCalls=0;
+ global.fetch=async(url)=>{
+  if(new URL(url).pathname.endsWith('fetchAuthorizedPermissionProfiles'))
+   return new Response(JSON.stringify([{userRoles:[{userRoleFunctions:grant?[{function:{functionName:'API Logging'},accessLevel:{accessLevelName:'View'}}]:[]}]}]));
+  providerCalls++;return new Response(JSON.stringify({data:[{id:'iFintrack'}]}));
+ };
+ const call=token=>originalFetch(`http://127.0.0.1:${server.address().port}/__akun/ai/models`,{method:'POST',body:JSON.stringify({target:backend,token})});
+ try{
+  assert.equal((await call('')).status,401);
+  assert.equal((await call('fixture')).status,403);
+  assert.equal(providerCalls,0);
+  grant=true;const response=await call('fixture');assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).models,['iFintrack']);assert.equal(providerCalls,1);
+ }finally{global.fetch=originalFetch;await new Promise(r=>server.close(r));}
+});
+
+test('public readiness exposes no filesystem path or provider configuration',async()=>{
+ const server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{
+  const res=await originalFetch(`http://127.0.0.1:${server.address().port}/__akun/ai/config`);
+  const value=await res.json();
+  assert.equal(res.status,200);
+  assert.deepEqual(Object.keys(value).sort(),['active','enabled','mastraEnabled']);
+  assert.deepEqual(Object.keys(value.active).sort(),['endpoint','label','model','ready']);
+  assert.equal(value.mastraEnabled,false);
+ }finally{await new Promise(r=>server.close(r));}
 });

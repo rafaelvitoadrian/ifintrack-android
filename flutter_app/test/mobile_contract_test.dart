@@ -219,7 +219,9 @@ void main() {
       Size(320, 568),
       Size(360, 800),
       Size(412, 915),
-      Size(800, 360)
+      Size(800, 360),
+      Size(600, 900),
+      Size(1024, 768)
     ]) {
       debugPrint('QA layout size: $size');
       tester.view.physicalSize = size;
@@ -270,7 +272,7 @@ void main() {
         });
       }
       for (final dark in [false, true]) {
-        for (final scale in [1.0, 1.8]) {
+        for (final scale in [1.0, 2.0]) {
           debugPrint('QA theme=$dark text=$scale');
           AppStore.instance.invalidate();
           await AppStore.instance.load();
@@ -333,7 +335,7 @@ void main() {
               });
             }
           }
-          if (size.width == 320 && scale == 1.8) {
+          if (size.width == 320 && scale == 2.0) {
             for (final label in ['Kategori', 'Manajemen User', 'Pengaturan']) {
               debugPrint('QA opening menu $label');
               await tester.ensureVisible(find.text(label).first);

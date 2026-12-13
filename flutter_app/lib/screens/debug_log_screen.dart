@@ -1,8 +1,4 @@
-/// screens/debug_log_screen.dart - Log API mentah (mode debug).
-///
-/// Menampilkan request/response terakhir apa adanya: method, path, status,
-/// durasi, body permintaan, dan body respons. Berguna untuk mencocokkan
-/// perilaku aplikasi dengan respons backend yang sebenarnya.
+/// Log diagnostik hanya tersedia bagi user berizin API Logging.
 library;
 
 import 'package:flutter/material.dart';
@@ -52,7 +48,7 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
           final entries = DebugLog.instance.entries.where((e) {
             final q = _filter.trim().toLowerCase();
             if (q.isEmpty) return true;
-            return '${e.method} ${e.path} ${e.status}'
+            return '${e.method} ${visibleDiagnosticUrl(e.path)} ${e.status}'
                 .toLowerCase()
                 .contains(q);
           }).toList();
@@ -144,14 +140,14 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
             title: Text(
-              entry.path,
+              visibleDiagnosticUrl(entry.path),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
             ),
             subtitle: Text(
               '${entry.status == 0 ? 'GAGAL' : entry.status} · ${entry.ms}ms'
-              '${entry.error == null ? '' : ' · ${entry.error}'}',
+              '${entry.error == null ? '' : ' · ${safeErrorText(entry.error)}'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 10.5, color: _color),
@@ -193,7 +189,7 @@ class _UrlRow extends StatelessWidget {
     return Row(children: [
       Expanded(
         child: Text(
-          url,
+          visibleDiagnosticUrl(url),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -207,7 +203,7 @@ class _UrlRow extends StatelessWidget {
         tooltip: 'Salin URL',
         visualDensity: VisualDensity.compact,
         onPressed: () {
-          Clipboard.setData(ClipboardData(text: url));
+          Clipboard.setData(ClipboardData(text: visibleDiagnosticUrl(url)));
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('URL disalin.')),
           );

@@ -1,6 +1,12 @@
-# IFINTRACK Android
+# iFintract Android
+
+v1.5.0 menghubungkan chatbot Tebby langsung ke [agent-service Cloudflare proyek web](docs/CHATBOT_AGENT_SERVICE.md) di `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`. Layout percakapan, riwayat server, persetujuan perubahan, PDF/foto dan dikte mengikuti chatbot React dengan warna Android yang sudah ada. Gateway lama dan pengaturan router per perangkat tidak dipakai lagi.
 
 Aplikasi mobile aktif ada di **`flutter_app/`**. Mulai dari [panduan Flutter](flutter_app/README.md); APK hasil perbaikan tersedia di `dist/`.
+
+Backend default `https://dev-ifintrack.rafaelvito.online`. Build chatbot memakai `AGENT_HOST` dengan prefix `/__akun/agent`, bukan `AI_GATEWAY_HOST` atau URL provider `/v1`. Model dan key dikelola oleh agent-service milik proyek web; APK tidak menyimpan key provider. `ai_gateway/` dan panduan versi lama disimpan sebagai riwayat, tanpa dipanggil aplikasi atau pipeline Android aktif.
+
+Hasil audit UI, komentar, migrasi API, pengujian dan batas verifikasi ada di [laporan 3 November 2026](docs/ANTISLOP_AUDIT_2026-11-03.md).
 
 Folder `app/` di root menyimpan wrapper WebView terdahulu. Petunjuk di bawah merupakan dokumentasi wrapper tersebut.
 

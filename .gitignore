@@ -1,10 +1,15 @@
 ai_gateway/.secrets/
 ai_gateway/node_modules/
 ai_gateway/*.log
+**/.wrangler/
+**/.worker-build/
+**/.dev.vars*
 .graphify-tools/
 **/build/
 **/.dart_tool/
 **/.gradle/
+**/.cxx/
+**/.externalNativeBuild/
 **/keystore.properties
 **/keystore/
 **/*.jks
