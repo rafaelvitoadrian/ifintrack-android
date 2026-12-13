@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import '../service/diagnostics.dart';
 import '../service/access_store.dart';
+import '../service/session_store.dart';
 import 'package:flutter/services.dart';
 
 import '../service/debug_log.dart';
@@ -23,11 +24,24 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: AccessStore.instance,
+      listenable:
+          Listenable.merge([AccessStore.instance, SessionStore.instance]),
       builder: (context, _) => _buildAuthorized(context));
 
   Widget _buildAuthorized(BuildContext context) {
-    if (!diagnosticsAllowed) return const Scaffold(body: SizedBox.shrink());
+    if (!diagnosticsAllowed || !SessionStore.instance.debugMode) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpace.lg),
+              child: Text('Log tidak lagi tersedia.'),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Log API'),

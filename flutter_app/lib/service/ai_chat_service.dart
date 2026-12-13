@@ -247,14 +247,7 @@ class AiChatService {
   void _allowed() {
     if (!AccessStore.instance.can('ai', 'initiate'))
       throw ApiError('Profil izin tidak mengizinkan chat.', status: 403);
-    final uri = Uri.tryParse(SessionStore.instance.aiHost);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        (uri.path.isNotEmpty && uri.path != '/')) {
+    if (SessionStore.httpsOrigin(SessionStore.instance.aiHost) == null) {
       throw ApiError('Atur origin HTTPS agent-service di Pengaturan.',
           status: 400);
     }

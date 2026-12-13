@@ -8,7 +8,7 @@ Pembaruan tampilan menyembunyikan seluruh ID teknis pada detail, dialog, Tebby d
 
 Chatbot mengikuti Tebby dari proyek web dan memakai agent-service Cloudflare langsung. Lihat [kontrak, fitur, migrasi dan verifikasi](../docs/CHATBOT_AGENT_SERVICE.md). APK release tidak mengizinkan cleartext HTTP.
 
-Pengaturan teknis hanya menyediakan origin agent-service bagi akun berizin API Logging. Model dan key diatur pada deployment agent-service proyek web. Riwayat percakapan tersimpan di server dan memiliki menu ubah nama/hapus.
+Di Pengaturan, hanya akun berizin API Logging yang dapat mengubah alamat server dan layanan Tebby atau mengakses [diagnostik](../docs/DIAGNOSTICS_PRIVACY.md). Model dan key diatur pada deployment agent-service proyek web. Riwayat percakapan tersimpan di server dan memiliki menu ubah nama/hapus.
 
 Source aktif aplikasi ada di folder Flutter ini. Khusus Windows, SDK lokal memakai `../.local-sdk/flutter`, Android SDK Windows sesuai `android/local.properties`. Jalankan `../scripts/configure-windows.ps1` dari folder ini atau `./scripts/configure-windows.ps1` dari root proyek.
 

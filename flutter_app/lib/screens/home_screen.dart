@@ -126,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'report' => const ReportScreen(),
         'kategori' => const KategoriScreen(),
         'users' => const UsersScreen(),
-        'pengaturan' => PengaturanScreen(onLogout: widget.onLogout),
+        'pengaturan' => PengaturanScreen(onLogout: _confirmLogout),
         _ => _MoreScreen(onOpen: _open, onLogout: _confirmLogout),
       };
 

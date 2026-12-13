@@ -171,7 +171,16 @@ Future<ApiResponse> request(
 
   _emit(method, path, url, host, response.statusCode, started,
       response.statusCode >= 200 && response.statusCode < 300, null,
-      request: opts.json, response: data);
+      request: opts.json,
+      // Session probes can return a principal, credentials or internal health data.
+      response: [
+        Cfg.akunTest,
+        Cfg.actuatorHealth,
+        Cfg.loginPath,
+        Cfg.loginV2Path
+      ].contains(path)
+          ? null
+          : data);
 
   final flatHeaders = <String, String>{};
   response.headers.forEach((k, v) => flatHeaders[k.toLowerCase()] = v);

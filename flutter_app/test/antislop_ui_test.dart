@@ -182,12 +182,22 @@ void main() {
       });
     }
 
-    await tester.runAsync(() async {
-      await SessionStore.instance.setSession('fixture-token', 'fixture-user');
-      await AccessStore.instance.load();
-    });
+    Future<void> press(String label) async {
+      final target = find.text(label);
+      await tester.scrollUntilVisible(target, 100,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await SessionStore.instance
+        .setSession('fixture-token', 'pengguna@example.test');
+    await AccessStore.instance.load();
     for (final size in [
       const Size(320, 568),
+      const Size(390, 844),
+      const Size(800, 360),
       const Size(600, 900),
       const Size(1024, 768)
     ]) {
@@ -222,56 +232,54 @@ void main() {
             await capture('audit-login-${dark ? 'dark' : 'light'}');
           }
 
+          await SessionStore.instance.setThemeMode(dark ? 'dark' : 'light');
           await show(PengaturanScreen(onLogout: () {}), size, dark, scale);
-          await tester.scrollUntilVisible(
-              find.byTooltip('Simpan agent-service'), 120,
-              scrollable: find.byType(Scrollable).first);
-          final input = find.widgetWithText(TextField, 'Origin agent-service');
+          if (size.width == 390 && scale == 1)
+            await capture('audit-settings-${dark ? 'dark' : 'light'}');
+          if (size.width == 390 && scale == 1) {
+            await press('Diagnostik');
+            await capture('settings-diagnostics-${dark ? 'dark' : 'light'}');
+            await press('Diagnostik');
+          }
+          await press('Sistem');
+          expect(SessionStore.instance.themeMode, 'system');
+          await press('Koneksi');
+          if (size.width == 390 && scale == 1) {
+            await capture('settings-connection-${dark ? 'dark' : 'light'}');
+          }
+          final input = find.widgetWithText(TextField, 'Alamat Tebby');
+          if (size.width == 800) {
+            tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+            await tester.pumpAndSettle();
+          }
+          await tester.ensureVisible(input);
           await tester.enterText(input, 'https://router.fixture.test/v1');
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.byTooltip('Simpan agent-service'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('Simpan agent-service'));
+          await press('Simpan alamat Tebby');
+          tester.view.resetViewInsets();
           await tester.pumpAndSettle();
           expect(
-              find.text('Isi origin HTTPS agent-service tanpa path atau key.'),
+              find.text(
+                  'Gunakan alamat HTTPS tanpa sandi, jalur, atau parameter.'),
               findsOneWidget);
-          await tester.scrollUntilVisible(
-              find.byType(DropdownButtonFormField<String>), 120,
-              scrollable: find.byType(Scrollable).first);
-          await tester.pumpAndSettle();
-          await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-          await tester.pumpAndSettle();
-          expect(find.text('Gelap').last, findsOneWidget);
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await tester.pumpAndSettle();
-          expect(find.text('Versi endpoint login'), findsNothing);
           expect(tester.takeException(), isNull);
-          if (size.width == 320 && scale == 1)
-            await capture('audit-settings-${dark ? 'dark' : 'light'}');
         }
       }
     }
     await show(
         PengaturanScreen(onLogout: () {}), const Size(600, 900), false, 1);
-    await tester.scrollUntilVisible(find.byTooltip('Simpan agent-service'), 120,
-        scrollable: find.byType(Scrollable).first);
-    await tester.enterText(
-        find.widgetWithText(TextField, 'Origin agent-service'),
+    await press('Koneksi');
+    await tester.enterText(find.widgetWithText(TextField, 'Alamat Tebby'),
         'https://gateway.fixture.test/');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byTooltip('Simpan agent-service'));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Simpan agent-service'));
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    });
+    await press('Simpan alamat Tebby');
+    await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
     expect(SessionStore.instance.aiHost, 'https://gateway.fixture.test');
     logging = false;
-    await tester.runAsync(() => AccessStore.instance.load());
+    await AccessStore.instance.load();
     await tester.pumpAndSettle();
-    expect(find.text('Origin agent-service'), findsNothing);
+    expect(find.text('Alamat Tebby'), findsNothing);
     expect(find.text('Mode debug'), findsNothing);
     expect(writes, 0);
     await tester.pumpWidget(const SizedBox());
