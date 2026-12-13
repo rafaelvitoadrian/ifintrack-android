@@ -62,6 +62,7 @@ jobs:
         with:
           name: iFintract-${{ matrix.flavor }}-QA
           path: .ci-artifacts/*.apk
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 
@@ -108,7 +109,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: signed-${{ matrix.flavor }}
-          path: .ci-artifacts/
+          path: |
+            .ci-artifacts/*.apk
+            .ci-artifacts/*.aab
+            .ci-artifacts/SHA256SUMS-*.txt
+            .ci-artifacts/verified-*.json
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 
