@@ -56,11 +56,9 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
           return Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Saring berdasarkan method / path / status…',
-                  prefixIcon: Icon(Icons.search_rounded, size: 19),
-                ),
+              child: ListSearchField(
+                label: 'Cari di log',
+                hint: 'Metode, alamat, atau status',
                 onChanged: (v) => setState(() => _filter = v),
               ),
             ),
@@ -79,11 +77,16 @@ class _DebugLogScreenState extends State<DebugLogScreen> {
             const SizedBox(height: 6),
             Expanded(
               child: entries.isEmpty
-                  ? const EmptyState(
+                  ? SingleChildScrollView(
+                      child: EmptyState(
                       icon: Icons.receipt_long_outlined,
-                      text: 'Belum ada request tercatat.',
-                      hint: 'Buka beberapa layar lalu kembali ke sini.',
-                    )
+                      text: _filter.trim().isEmpty
+                          ? 'Belum ada permintaan tercatat.'
+                          : 'Tidak ada log yang cocok.',
+                      hint: _filter.trim().isEmpty
+                          ? 'Buka layar lain lalu kembali ke sini.'
+                          : 'Coba kata kunci lain.',
+                    ))
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       itemCount: entries.length,
@@ -102,15 +105,14 @@ class _EntryCard extends StatelessWidget {
   final HttpLogEntry entry;
   const _EntryCard({required this.entry});
 
-  Color get _color {
-    if (entry.status == 0) return AppColors.expense;
-    if (entry.status >= 200 && entry.status < 300) return AppColors.income;
-    if (entry.status >= 500) return AppColors.expense;
-    return AppColors.warn;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final tone = entry.status == 0 || entry.status >= 500
+        ? 'error'
+        : entry.ok
+            ? 'success'
+            : 'warn';
+    final color = toneColor(context, tone);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
@@ -126,16 +128,18 @@ class _EntryCard extends StatelessWidget {
             leading: Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
-                color: _color.withValues(alpha: 0.14),
+                color: toneSoft(context, tone),
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Text(
                 entry.method,
                 style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10,
+                  fontFamily: AppTypography.family,
+                  fontSize: Theme.of(context).textTheme.labelSmall?.fontSize,
                   fontWeight: FontWeight.w700,
-                  color: _color,
+                  color: readableTextColor(context, color,
+                      background: Color.alphaBlend(toneSoft(context, tone),
+                          Theme.of(context).cardTheme.color!)),
                 ),
               ),
             ),
@@ -143,14 +147,15 @@ class _EntryCard extends StatelessWidget {
               visibleDiagnosticUrl(entry.path),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             subtitle: Text(
               '${entry.status == 0 ? 'GAGAL' : entry.status} · ${entry.ms}ms'
               '${entry.error == null ? '' : ' · ${safeErrorText(entry.error)}'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10.5, color: _color),
+              style:
+                  Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
             ),
             children: [
               _UrlRow(url: entry.url),
@@ -192,16 +197,13 @@ class _UrlRow extends StatelessWidget {
           visibleDiagnosticUrl(url),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 10.5,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
         ),
       ),
       IconButton(
         tooltip: 'Salin URL',
-        visualDensity: VisualDensity.compact,
         onPressed: () {
           Clipboard.setData(ClipboardData(text: visibleDiagnosticUrl(url)));
           ScaffoldMessenger.of(context).showSnackBar(

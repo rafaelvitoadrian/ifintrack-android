@@ -164,6 +164,8 @@ class _AccountScreenState extends State<AccountScreen> {
     final description =
         TextEditingController(text: '${fresh['description'] ?? ''}');
     var activation = toNum(fresh['identActivationType'])?.toInt() ?? 1;
+    if (!mounted) return;
+    final hidden = BalancePrivacy.hidden(context);
 
     final ok = await showDialog<bool>(
       context: context,
@@ -204,7 +206,7 @@ class _AccountScreenState extends State<AccountScreen> {
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: KvList(dense: true, pairs: [
-              ('Saldo (read-only)', fmtMoney(fresh['saldo'])),
+              ('Saldo', hidden ? 'Disembunyikan' : fmtMoney(fresh['saldo'])),
               ('No. rekening', '${fresh['accountNumber'] ?? 'Belum ada'}'),
             ]),
           ),
@@ -230,8 +232,11 @@ class _AccountScreenState extends State<AccountScreen> {
     try {
       final detail = await api.getAkun('${row['id']}');
       if (detail != null) fresh = detail;
-    } catch (_) {/* fallback ke data list */}
+    } catch (_) {
+      /* fallback ke data list */
+    }
     if (!mounted) return;
+    final hidden = BalancePrivacy.hidden(context);
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -243,11 +248,11 @@ class _AccountScreenState extends State<AccountScreen> {
               ('Deskripsi', '${fresh['description'] ?? 'Belum ada'}'),
               ('Tipe akun', '${fresh['accountType']}'),
               ('Status', activationLabel(fresh['identActivationType'])),
-              ('Saldo', fmtMoney(fresh['saldo'])),
+              ('Saldo', hidden ? 'Disembunyikan' : fmtMoney(fresh['saldo'])),
               ('Efektif', fmtDateTime(effectiveDate(fresh))),
             ]),
             const SizedBox(height: 10),
-            RawJsonSection(value: fresh),
+            if (!hidden) RawJsonSection(value: fresh),
           ]),
         ),
         actions: [
@@ -287,6 +292,7 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
+    final hidden = BalancePrivacy.hidden(context);
     return RefreshIndicator(
       onRefresh: _reload,
       child: ListView(
@@ -318,35 +324,33 @@ class _AccountScreenState extends State<AccountScreen> {
                     const Expanded(
                         child: Text('Total saldo terkelola',
                             style: TextStyle(
-                                color: Color(0xFFBBDECF),
+                                color: AppColors.heroMuted,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600))),
-                    Text('${_list!.length} kantong',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12)),
+                    const BalanceToggle(),
                   ]),
                   const SizedBox(height: 16),
-                  Text(fmtMoney(_totalSaldo, wrap: true),
+                  Text(hidden ? '••••••••' : fmtMoney(_totalSaldo, wrap: true),
+                      semanticsLabel: hidden
+                          ? 'Saldo disembunyikan'
+                          : fmtMoney(_totalSaldo),
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 30,
                           height: 1.2,
                           fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
-                  const Text(
-                      'Jumlah saldo seluruh kantong yang dapat Anda akses.',
-                      style: TextStyle(color: Color(0xFFBBDECF), fontSize: 12)),
+                  Text('Total dari ${_list!.length} kantong',
+                      style: const TextStyle(
+                          color: AppColors.heroMuted, fontSize: 12)),
                 ])),
             const SizedBox(height: 20),
           ],
           Row(children: [
             Expanded(
-              child: TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Cari kantong',
-                  hintText: 'Nama atau nomor rekening',
-                  prefixIcon: Icon(Icons.search_rounded, size: 19),
-                ),
+              child: ListSearchField(
+                label: 'Cari kantong',
+                hint: 'Nama atau nomor rekening',
                 onChanged: (v) => setState(() {
                   _search = v;
                   _shown = 30;
@@ -444,6 +448,7 @@ class _WalletCard extends StatelessWidget {
     final number = '${account['accountNumber'] ?? 'Nomor belum tersedia'}';
     final description = '${account['description'] ?? ''}';
     final status = toNum(account['identActivationType']);
+    final hidden = BalancePrivacy.hidden(context);
 
     final foreground = Theme.of(context).colorScheme.onSurface;
     return AppCard(
@@ -526,8 +531,9 @@ class _WalletCard extends StatelessWidget {
         Text('Saldo kantong', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 4),
         Text(
-          fmtMoney(account['saldo'], wrap: true),
-          semanticsLabel: fmtMoney(account['saldo']),
+          hidden ? '••••••' : fmtMoney(account['saldo'], wrap: true),
+          semanticsLabel:
+              hidden ? 'Saldo disembunyikan' : fmtMoney(account['saldo']),
           style: TextStyle(
             fontFamily: AppTypography.family,
             fontSize: 23,
@@ -588,17 +594,18 @@ class _ActivationFieldState extends State<_ActivationField> {
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<int>(
-      value: _value,
+      isExpanded: true,
+      value: kActivationLabels.containsKey(_value) ? _value : null,
       decoration: const InputDecoration(
         labelText: 'Status',
         prefixIcon: Icon(Icons.verified_user_outlined, size: 19),
       ),
       borderRadius: BorderRadius.circular(AppRadius.md),
       items: [
-        for (final l in kActivationLabels)
+        for (final l in kActivationLabels.entries)
           DropdownMenuItem(
-            value: activationValue(l),
-            child: Text(l, style: const TextStyle(fontSize: 13)),
+            value: l.key,
+            child: Text(l.value),
           ),
       ],
       onChanged: (v) {

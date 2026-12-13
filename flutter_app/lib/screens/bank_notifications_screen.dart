@@ -111,7 +111,7 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     children: [
                       const PageHeader(
-                          title: 'Dari bank ke catatan',
+                          title: 'Draf transaksi',
                           subtitle:
                               'Periksa nominal, pilih rekening, lalu simpan.'),
                       AppCard(
@@ -123,7 +123,7 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
                                 title: const Text('Tangkap notifikasi'),
                                 subtitle: Text(_service.enabled
                                     ? 'OCTO · myBCA · BCA mobile'
-                                    : 'Aktifkan sekali pada perangkat ini'),
+                                    : 'Buat draf dari notifikasi OCTO atau BCA'),
                                 value: _service.enabled,
                                 onChanged: _service.supported && canUseBankInbox
                                     ? _enable

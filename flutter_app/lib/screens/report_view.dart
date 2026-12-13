@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../store/app_store.dart';
+import '../service/diagnostics.dart' show visibleTransactionNote;
 import '../theme.dart';
 import '../util/format.dart';
 import '../util/report_model.dart';
@@ -108,7 +109,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         children: [
                       const Text('Arus kas bersih',
                           style: TextStyle(
-                              color: Color(0xFFBBDECF), fontSize: 12)),
+                              color: AppColors.heroMuted, fontSize: 12)),
                       const SizedBox(height: 8),
                       Text(fmtMoney(m.net, wrap: true),
                           style: const TextStyle(
@@ -129,11 +130,12 @@ class _ReportScreenState extends State<ReportScreen> {
                                   children: [
                                     Row(children: [
                                       Icon(
-                                          type == 1
-                                              ? Icons.south_west_rounded
-                                              : Icons.north_east_rounded,
-                                          size: 16,
-                                          color: const Color(0xFFBBDECF)),
+                                        type == 1
+                                            ? Icons.south_west_rounded
+                                            : Icons.north_east_rounded,
+                                        size: 16,
+                                        color: AppColors.heroMuted,
+                                      ),
                                       const SizedBox(width: 6),
                                       Flexible(
                                           child: Text(
@@ -154,7 +156,7 @@ class _ReportScreenState extends State<ReportScreen> {
                       const SizedBox(height: 14),
                       Text('${m.entries.length} transaksi dalam periode ini',
                           style: const TextStyle(
-                              color: Color(0xFFBBDECF), fontSize: 12)),
+                              color: AppColors.heroMuted, fontSize: 12)),
                     ])),
                 const SizedBox(height: 20),
                 _DataNotes(summary: m),
@@ -600,7 +602,8 @@ class _ReportTransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final name = '${entry.source['name'] ?? 'Transaksi'}';
-    final description = '${entry.source['description'] ?? ''}'.trim();
+    final description =
+        visibleTransactionNote(entry.source['description']).trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(

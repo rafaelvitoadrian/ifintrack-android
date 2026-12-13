@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/transaction_filters.dart';
 
@@ -92,7 +91,7 @@ class _CategorySelectorState extends State<CategorySelector> {
                         : categoryIcon('${category['category_name']}',
                             income: income),
                     size: 20,
-                    color: AppColors.chipFor('${category['category_name']}')),
+                    color: Theme.of(context).colorScheme.onSurface),
                 label: Text('${category['category_name'] ?? 'Kategori'}',
                     maxLines: 2, overflow: TextOverflow.ellipsis),
                 selected: widget.selectedId != null &&
@@ -123,7 +122,7 @@ class _CategorySelectorState extends State<CategorySelector> {
 
 IconData categoryIcon(String name, {required bool income}) {
   final text = name.toLowerCase();
-  if (RegExp('makan|minum|kopi|food|cafe').hasMatch(text))
+  if (RegExp('makan|minum|kopi|food|cafe|jajan|f&b').hasMatch(text))
     return Icons.restaurant_rounded;
   if (RegExp('gaji|salary|bonus').hasMatch(text)) return Icons.work_rounded;
   if (RegExp('internet|wifi|kuota|pulsa').hasMatch(text))

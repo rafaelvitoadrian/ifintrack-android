@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../service/api.dart';
 import '../service/api_error.dart';
+import '../service/diagnostics.dart';
 import '../service/session_store.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
@@ -78,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       final took = DateTime.now().difference(started).inMilliseconds;
       setState(() {
-        _pingText = '$e';
+        _pingText = safeErrorText(e);
         _pingColor = took > 9000 ? AppColors.warn : AppColors.expense;
       });
     } finally {
@@ -99,11 +100,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     final host = SessionStore.normalizeHost(rawHost);
     if (_identity.text.trim().isEmpty) {
-      setState(() => _error = 'Isi email / username.');
+      setState(() => _error = 'Isi email atau nama pengguna.');
       return;
     }
     if (_password.text.isEmpty) {
-      setState(() => _error = 'Isi password.');
+      setState(() => _error = 'Isi kata sandi.');
       return;
     }
 
@@ -134,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'Periksa koneksi internet dan alamat server pada pengaturan koneksi.');
       }
       setState(() {
-        _error = err.message;
+        _error = safeErrorText(err.message);
         _hints
           ..clear()
           ..addAll(hints);
@@ -146,6 +147,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).height < 700 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+        MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       body: DecoratedBox(
         key: const ValueKey('login-background'),
@@ -165,33 +169,31 @@ class _LoginScreenState extends State<LoginScreen> {
                         constraints: BoxConstraints(
                             maxWidth: 540, minHeight: bounds.maxHeight),
                         child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
-                              const Padding(
-                                padding: EdgeInsets.fromLTRB(28, 32, 28, 40),
+                              Padding(
+                                padding: const EdgeInsets.all(AppSpace.xl),
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      IfinWordmark(light: true, markSize: 54),
-                                      SizedBox(height: 36),
-                                      Text(
-                                          'Langkah kecil,\nmasa depan lebih baik.',
-                                          style: TextStyle(
-                                              fontSize: 30,
-                                              height: 1.25,
-                                              fontWeight: FontWeight.w800,
-                                              color: Colors.white)),
-                                      SizedBox(height: 10),
-                                      Text(
-                                          'Catat dan kelola keuanganmu setiap hari.',
-                                          style: TextStyle(
-                                              fontSize: 15,
-                                              color: Color(0xFFBBDECF))),
+                                      IfinWordmark(
+                                          light: true,
+                                          markSize: compact ? 40 : 54),
+                                      if (!compact) ...[
+                                        const SizedBox(height: AppSpace.xl),
+                                        Text(
+                                            'Catat transaksi dan pantau saldo tiap kantong.',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .headlineMedium
+                                                ?.copyWith(
+                                                    color: Colors.white)),
+                                      ],
                                     ]),
                               ),
                               AppCard(
-                                radius: 32,
+                                radius: AppRadius.xl,
                                 color: isDarkMode(context)
                                     ? AppColors.cardDark
                                     : AppColors.bgLight,
@@ -205,24 +207,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                           style: Theme.of(context)
                                               .textTheme
                                               .headlineSmall),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Selamat datang kembali. Mari lanjutkan langkahmu.',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
                                       const SizedBox(height: 16),
                                       TextField(
                                         controller: _identity,
                                         decoration: const InputDecoration(
-                                          labelText: 'Email / Username',
-                                          hintText: 'email@contoh.com',
+                                          labelText: 'Email atau nama pengguna',
                                           prefixIcon: Icon(
                                               Icons.person_outline_rounded,
                                               size: 19),
                                         ),
                                         autocorrect: false,
+                                        textInputAction: TextInputAction.next,
                                         enableSuggestions: false,
                                         keyboardType:
                                             TextInputType.emailAddress,
@@ -232,14 +227,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                         controller: _password,
                                         obscureText: !_showPassword,
                                         decoration: InputDecoration(
-                                          labelText: 'Password',
+                                          labelText: 'Kata sandi',
                                           prefixIcon: const Icon(
                                               Icons.lock_outline_rounded,
                                               size: 19),
                                           suffixIcon: IconButton(
                                             tooltip: _showPassword
-                                                ? 'Sembunyikan password'
-                                                : 'Tampilkan password',
+                                                ? 'Sembunyikan kata sandi'
+                                                : 'Tampilkan kata sandi',
                                             icon: Icon(
                                               _showPassword
                                                   ? Icons.visibility_off_rounded
@@ -250,6 +245,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 _showPassword = !_showPassword),
                                           ),
                                         ),
+                                        autocorrect: false,
+                                        enableSuggestions: false,
                                         onSubmitted: (_) => _submit(),
                                       ),
                                       if (_error.isNotEmpty) ...[
@@ -300,7 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                                   onPressed:
                                                       _pinging ? null : _doPing,
                                                   child: Text(
-                                                      _pinging ? '…' : 'Test'),
+                                                      _pinging ? '…' : 'Uji'),
                                                 ),
                                               ),
                                             ),

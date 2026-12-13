@@ -17,10 +17,6 @@ void main() {
       await (FontLoader('MaterialIcons')
             ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
           .load();
-      await (FontLoader('Poppins')
-            ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-            ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
-          .load();
     });
     final data = ReportDataset([
       for (var i = 0; i < 3; i++)

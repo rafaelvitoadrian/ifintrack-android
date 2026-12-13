@@ -105,7 +105,7 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
-        _pingResult = '$e';
+        _pingResult = safeErrorText(e);
         _pingOk = false;
       });
     } finally {
@@ -129,7 +129,7 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
-        _healthResult = '$e';
+        _healthResult = safeErrorText(e);
         _healthDown = true;
       });
     } finally {
@@ -139,10 +139,8 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
 
   Future<void> _verifyToken() async {
     try {
-      final res = await api.whoami();
-      final value = (res.text).replaceAll(RegExp(r'<\/?[^>]+>'), '').trim();
-      _snack(
-          'Token valid. Principal: ${value.isEmpty ? '(principal kosong)' : value}');
+      await api.whoami();
+      _snack('Sesi masih aktif.');
     } on ApiError catch (err) {
       if (err.status == 401) {
         _snack('Token tidak valid / kedaluwarsa.', error: true);
@@ -309,14 +307,14 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             },
             title: const Text('Mode debug', style: TextStyle(fontSize: 13.5)),
             subtitle: const Text(
-              'Catat semua request/response dan tampilkan respons mentah.',
+              'Catat permintaan dan respons API selama sesi ini.',
               style: TextStyle(fontSize: 11.5),
             ),
             secondary: const Icon(Icons.bug_report_outlined, size: 20),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            value: session.showRawJson,
+            value: session.debugMode && session.showRawJson,
             onChanged: session.debugMode
                 ? (v) {
                     SessionStore.instance.setShowRawJson(v).then((_) {
@@ -324,10 +322,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                     });
                   }
                 : null,
-            title: const Text('Tampilkan raw JSON',
-                style: TextStyle(fontSize: 13.5)),
+            title:
+                const Text('Tampilkan JSON', style: TextStyle(fontSize: 13.5)),
             subtitle: const Text(
-              'Panel JSON pada dialog detail akun, transaksi, kategori, dan user.',
+              'Tampilkan data yang sudah disaring pada detail kantong, transaksi, kategori, dan pengguna.',
               style: TextStyle(fontSize: 11.5),
             ),
             secondary: const Icon(Icons.data_object_rounded, size: 20),
@@ -376,16 +374,15 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   ? 'cadangan (Keystore perangkat tidak bisa dipakai)'
                   : 'terenkripsi (Android Keystore)'
             ),
-            ('Subject (sub)', '${info?['sub'] ?? 'Belum ada'}'),
             (
-              'Login at',
+              'Masuk pada',
               session.loginAt > 0
                   ? fmtDateTime(
                       DateTime.fromMillisecondsSinceEpoch(session.loginAt))
                   : 'Belum ada'
             ),
             (
-              'Expires at',
+              'Berlaku hingga',
               session.expiresAt != null
                   ? fmtDateTime(session.expiresAt)
                   : 'Belum ada'
@@ -422,8 +419,8 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             Text('Belum ada request.',
                 style: Theme.of(context).textTheme.bodySmall)
           else
-            ..._recentLog.map((l) => Text(l,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
+            ..._recentLog.map(
+                (l) => Text(l, style: Theme.of(context).textTheme.bodySmall)),
         ]),
       if (!diagnosticsAllowed)
         Panel(title: 'Akun Anda', children: [

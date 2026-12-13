@@ -33,10 +33,6 @@ void main() {
   setUpAll(() async {
     PathProviderPlatform.instance = _NoFiles();
     FlutterSecureStorage.setMockInitialValues({});
-    await (FontLoader('Poppins')
-          ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-          ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
-        .load();
     await (FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
@@ -62,6 +58,20 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           theme: theme,
           home: Builder(builder: (context) {
+            for (final tone in ['income', 'expense']) {
+              final color = toneColor(context, tone);
+              for (final surface in surfaces) {
+                final tinted = Color.alphaBlend(
+                    color.withValues(
+                        alpha: theme.brightness == Brightness.dark ? .14 : .09),
+                    surface);
+                expect(
+                    contrast(
+                        readableTextColor(context, color, background: tinted),
+                        tinted),
+                    greaterThanOrEqualTo(4.5));
+              }
+            }
             for (final color in [
               AppColors.income,
               AppColors.expense,
@@ -90,7 +100,7 @@ void main() {
           text: TextSpan(
               text: value,
               style: const TextStyle(
-                  fontFamily: 'Poppins',
+                  fontFamily: AppTypography.family,
                   fontSize: 28,
                   fontWeight: FontWeight.w600)),
           textDirection: TextDirection.ltr,
@@ -185,6 +195,9 @@ void main() {
         for (final scale in [1.0, 2.0]) {
           debugPrint('QA login/settings: $size dark=$dark text=$scale');
           await show(const LoginScreen(), size, dark, scale);
+          if (scale == 1) {
+            expect(find.text('Masuk').hitTestable(), findsOneWidget);
+          }
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           expect(
               tester
@@ -193,14 +206,14 @@ void main() {
                   .hasFocus,
               isTrue);
           await tester.enterText(find.byType(TextField).first, '');
-          await tester.ensureVisible(find.byTooltip('Tampilkan password'));
-          await tester.tap(find.byTooltip('Tampilkan password'));
+          await tester.ensureVisible(find.byTooltip('Tampilkan kata sandi'));
+          await tester.tap(find.byTooltip('Tampilkan kata sandi'));
           await tester.pumpAndSettle();
-          expect(find.byTooltip('Sembunyikan password'), findsOneWidget);
+          expect(find.byTooltip('Sembunyikan kata sandi'), findsOneWidget);
           await tester.ensureVisible(find.text('Masuk').last);
           await tester.tap(find.text('Masuk').last);
           await tester.pumpAndSettle();
-          expect(find.text('Isi email / username.'), findsOneWidget);
+          expect(find.text('Isi email atau nama pengguna.'), findsOneWidget);
           expect(tester.takeException(), isNull);
           if (size.width == 320 && scale == 1) {
             await tester.drag(
@@ -213,8 +226,7 @@ void main() {
           await tester.scrollUntilVisible(
               find.byTooltip('Simpan agent-service'), 120,
               scrollable: find.byType(Scrollable).first);
-          final input =
-              find.widgetWithText(TextField, 'Origin agent-service');
+          final input = find.widgetWithText(TextField, 'Origin agent-service');
           await tester.enterText(input, 'https://router.fixture.test/v1');
           await tester.pumpAndSettle();
           await tester.ensureVisible(find.byTooltip('Simpan agent-service'));
@@ -222,8 +234,7 @@ void main() {
           await tester.tap(find.byTooltip('Simpan agent-service'));
           await tester.pumpAndSettle();
           expect(
-              find.text(
-                  'Isi origin HTTPS agent-service tanpa path atau key.'),
+              find.text('Isi origin HTTPS agent-service tanpa path atau key.'),
               findsOneWidget);
           await tester.scrollUntilVisible(
               find.byType(DropdownButtonFormField<String>), 120,

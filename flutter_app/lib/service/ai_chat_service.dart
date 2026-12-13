@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import 'access_store.dart';
 import 'api_error.dart';
-import 'diagnostics.dart' show isInternalIdentifier;
+import 'diagnostics.dart';
 import 'session_store.dart';
 
 const aiToolMenus = {
@@ -49,12 +49,16 @@ String newMessageId() {
 class AiCancelled implements Exception {}
 
 String visibleAiText(Object? value, {required bool diagnostics}) {
-  var text = '${value ?? ''}';
+  var text = visibleTransactionNote(value);
+  // A streamed chunk may stop before the closing bracket.
+  text = text.replaceFirst(
+      RegExp(r'\[IFINBANK:[^\]]*$', caseSensitive: false), '');
   final token = SessionStore.instance.token;
   if (token.isNotEmpty) text = text.replaceAll(token, '[token disembunyikan]');
   text = text.replaceAll(
       RegExp(r'\b(?:sk-|tip_)[A-Za-z0-9_-]{8,}'), '[kunci disembunyikan]');
-  if (RegExp(r'```|\{\s*"|^\s*\[\s*(?:\{|\[|"|\d|true|false|null)',
+  if (containsPrivateText(text) ||
+      RegExp(r'```|\{\s*"|^\s*\[\s*(?:\{|\[|"|\d|true|false|null)',
               caseSensitive: false)
           .hasMatch(text) ||
       RegExp(r'\b((?:account|category|transaction|record|trace|user|thread|proposal|attachment|request)[_-]?id|id[_-]?(?:Akun|Kategori|Transaksi)|identRevision|identMaster|identEntity|internalreference|externalreference|fingerprint|sessionToken|lifecycleEntity|ID|ident)\b|#[0-9]+',
@@ -73,6 +77,7 @@ String visibleAiText(Object? value, {required bool diagnostics}) {
 
 bool visibleAiEntryLabel(Object? value) =>
     !isInternalIdentifier('$value') &&
+    !isSensitiveField('$value') &&
     !RegExp(r'\bID\b|\b\w+Id\b|ident|referensi|fingerprint|trace|token|payload|json|arguments',
             caseSensitive: false)
         .hasMatch('$value');

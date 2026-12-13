@@ -147,7 +147,7 @@ class _AccessGateState extends State<_AccessGate> {
               body: SafeArea(
                   child: Center(
                       child: ContentWidth(
-                          child: Padding(
+                          child: SingleChildScrollView(
                               padding: const EdgeInsets.all(24),
                               child: Column(
                                   mainAxisSize: MainAxisSize.min,

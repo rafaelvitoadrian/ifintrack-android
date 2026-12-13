@@ -39,10 +39,6 @@ void main() {
       await (FontLoader('MaterialIcons')
             ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
           .load();
-      await (FontLoader('Poppins')
-            ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-            ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
-          .load();
     });
     final oldClient = httpClient;
     var writes = 0;
@@ -238,6 +234,11 @@ void main() {
     tester.binding.defaultBinaryMessenger
         .setMockMethodCallHandler(eventChannel, (_) async => null);
     await tester.binding.setSurfaceSize(const Size(360, 800));
+    for (final dark in [false, true]) {
+      await show(BankNotificationsScreen(key: UniqueKey()), dark, 1);
+      expect(find.text('Draf transaksi'), findsOneWidget);
+      await screenshot('bank-inbox-${dark ? 'dark' : 'light'}');
+    }
     await show(const BankNotificationCoordinator(child: Text('Fixture home')),
         false, 1);
     pendingList = Completer<Object?>();

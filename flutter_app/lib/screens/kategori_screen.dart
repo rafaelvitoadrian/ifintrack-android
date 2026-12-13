@@ -109,8 +109,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
               if (row == null)
                 const Callout(
                   tone: 'info',
-                  text:
-                      'Arah kategori: pemasukan (CREDIT) atau pengeluaran (DEBIT).',
+                  text: 'Pilih jenis transaksi untuk kategori ini.',
                 )
               else if (diagnosticsAllowed)
                 Callout(tone: 'info', text: kNotes['categoryImmutables']!),
@@ -124,9 +123,11 @@ class _KategoriScreenState extends State<KategoriScreen> {
                 textCapitalization: TextCapitalization.words,
               ),
               const SizedBox(height: 12),
-              _TypeSelector(
-                value: type,
-                onChanged: (v) => type = v,
+              StatefulBuilder(
+                builder: (context, update) => CashDirectionSelector(
+                  value: type,
+                  onChanged: (v) => update(() => type = v),
+                ),
               ),
             ]),
           ),
@@ -253,7 +254,9 @@ class _KategoriScreenState extends State<KategoriScreen> {
         children: [
           PageHeader(
             title: 'Kategori',
-            subtitle: '${(_list ?? []).length} kategori di kantong ini',
+            subtitle: _list == null
+                ? null
+                : '${_list!.length} kategori di kantong ini',
             actions: [
               FilledButton.icon(
                 onPressed: AccessStore.instance.can('kategori', 'initiate')
@@ -264,30 +267,26 @@ class _KategoriScreenState extends State<KategoriScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
                 icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Kategori'),
+                label: const Text('Tambah'),
               ),
             ],
           ),
-          Row(children: [
-            Expanded(
-              child: _CountCard(
-                  label: 'Pemasukan', value: income, color: AppColors.income),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _CountCard(
+          if (_list != null && !_loading && _error == null) ...[
+            AdaptiveTiles(minWidth: 160, children: [
+              _CountCard(
+                  label: 'Pemasukan',
+                  value: income,
+                  color: toneColor(context, 'income')),
+              _CountCard(
                   label: 'Pengeluaran',
                   value: expense,
-                  color: AppColors.expense),
-            ),
-          ]),
-          const SizedBox(height: 14),
-          TextField(
-            decoration: const InputDecoration(
-              labelText: 'Cari kategori',
-              hintText: 'Nama kategori',
-              prefixIcon: Icon(Icons.search_rounded, size: 19),
-            ),
+                  color: toneColor(context, 'expense')),
+            ]),
+            const SizedBox(height: AppSpace.lg),
+          ],
+          ListSearchField(
+            label: 'Cari kategori',
+            hint: 'Nama kategori',
             onChanged: (v) => setState(() {
               _search = v;
               _shown = 30;
@@ -381,7 +380,8 @@ class _KategoriTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = '${row['category_name'] ?? '-'}';
     final isIncome = toNum(row['category_type']) == 1;
-    final color = AppColors.chipFor(name);
+    final tone = isIncome ? 'income' : 'expense';
+    final date = effectiveDate(row);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
       onTap: onTap,
@@ -390,13 +390,13 @@ class _KategoriTile extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: color.withValues(alpha: isDarkMode(context) ? 0.22 : 0.13),
-            borderRadius: BorderRadius.circular(13),
+            color: toneSoft(context, tone),
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           child: Icon(
             categoryIcon(name, income: isIncome),
-            size: 19,
-            color: color,
+            size: AppSpace.xl,
+            color: toneColor(context, tone),
           ),
         ),
         const SizedBox(width: 11),
@@ -420,19 +420,22 @@ class _KategoriTile extends StatelessWidget {
             ]),
             const SizedBox(height: 2),
             Text(
-              '${isIncome ? 'Pemasukan' : 'Pengeluaran'} · efektif ${fmtDateTime(effectiveDate(row))}',
-              maxLines: 1,
+              [
+                isIncome ? 'Pemasukan' : 'Pengeluaran',
+                if (date != null) fmtDateTime(date)
+              ].join(' · '),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall,
             ),
           ]),
         ),
-        IconButton(
-          onPressed: onEdit,
-          tooltip: 'Ubah kategori',
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          visualDensity: VisualDensity.compact,
-        ),
+        if (onEdit != null)
+          IconButton(
+            onPressed: onEdit,
+            tooltip: 'Ubah kategori',
+            icon: const Icon(Icons.edit_outlined, size: 18),
+          ),
       ]),
     );
   }
@@ -459,8 +462,6 @@ class _CountCard extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Row(children: [
-        Icon(Icons.circle, size: 8, color: color),
-        const SizedBox(width: 7),
         Expanded(
           child: Text(label,
               style: TextStyle(
@@ -479,63 +480,5 @@ class _CountCard extends StatelessWidget {
         ),
       ]),
     );
-  }
-}
-
-class _TypeSelector extends StatefulWidget {
-  final int value;
-  final ValueChanged<int> onChanged;
-  const _TypeSelector({required this.value, required this.onChanged});
-
-  @override
-  State<_TypeSelector> createState() => _TypeSelectorState();
-}
-
-class _TypeSelectorState extends State<_TypeSelector> {
-  late int _value = widget.value;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget btn(String label, int v, Color color) {
-      final selected = _value == v;
-      return Expanded(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: () {
-            setState(() => _value = v);
-            widget.onChanged(v);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            decoration: BoxDecoration(
-              color: selected ? color : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(
-                  color: selected ? color : Theme.of(context).dividerColor),
-            ),
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(children: [
-      btn('Pemasukan', 1, AppColors.income),
-      const SizedBox(width: 8),
-      btn('Pengeluaran', 2, AppColors.expense),
-    ]);
   }
 }

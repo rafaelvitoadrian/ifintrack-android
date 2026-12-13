@@ -40,18 +40,11 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
   DateTime? _rangeEnd;
   bool _newestFirst = true;
   int _limit = pageSize;
-  final _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _evaluate();
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
   }
 
   Future<void> _evaluate() async {
@@ -146,9 +139,7 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
       if (q.isNotEmpty) {
         final haystack = [
           '${row['name'] ?? ''}',
-          '${row['description'] ?? ''}',
-          '${row['internalreference'] ?? ''}',
-          '${row['externalreference'] ?? ''}',
+          visibleTransactionNote(row['description']),
           '${row['nominal'] ?? ''}',
           '${cat?['category_name'] ?? ''}',
         ].join(' ').toLowerCase();
@@ -198,7 +189,8 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             KvList(pairs: [
               ('Nama', '${fresh['name']}'),
-              ('Deskripsi', '${fresh['description'] ?? 'Belum ada'}'),
+              if (visibleTransactionNote(fresh['description']).isNotEmpty)
+                ('Deskripsi', visibleTransactionNote(fresh['description'])),
               ('Jenis', Cfg.directionLabel(fresh['jenis'])),
               ('Nominal', fmtMoney(fresh['nominal'])),
               ('Tanggal', fmtDateTime(fresh['transactionDate'])),
@@ -208,8 +200,6 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                     ? '${fresh['category']['category_name']}'
                     : 'Belum ada'
               ),
-              ('Internal ref', '${fresh['internalreference'] ?? 'Belum ada'}'),
-              ('External ref', '${fresh['externalreference'] ?? 'Belum ada'}'),
             ]),
             const SizedBox(height: 10),
             RawJsonSection(value: fresh),
@@ -260,7 +250,7 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
         await _evaluate();
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
           PageHeader(
             title: 'Transaksi',
@@ -281,25 +271,9 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
               ),
             ],
           ),
-          TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              labelText: 'Cari transaksi',
-              hintText: 'Nama, nominal, atau catatan',
-              prefixIcon: const Icon(Icons.search_rounded, size: 19),
-              suffixIcon: _search.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Hapus pencarian',
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _search = '';
-                          _limit = pageSize;
-                        });
-                      }),
-            ),
+          ListSearchField(
+            label: 'Cari transaksi',
+            hint: 'Nama, kategori, nominal, atau catatan',
             onChanged: (value) => setState(() {
               _search = value;
               _limit = pageSize;
@@ -323,7 +297,7 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
             }),
           ),
           const SizedBox(height: 8),
-          if (_list != null) ...[
+          if (visible.isNotEmpty && !_loading && _error == null) ...[
             Text('Ringkasan ${visible.length} transaksi sesuai filter',
                 style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 8),
@@ -335,8 +309,10 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                     const Expanded(
                         child: Text('Arus kas periode ini',
                             style: TextStyle(fontWeight: FontWeight.w700))),
-                    if (!_loading && _list != null)
-                      ToneBadge(totals.net >= 0 ? 'Surplus' : 'Defisit',
+                    if (totals.net == 0)
+                      const ToneBadge('Seimbang', tone: 'info')
+                    else
+                      ToneBadge(totals.net > 0 ? 'Surplus' : 'Defisit',
                           tone: totals.net >= 0 ? 'income' : 'expense'),
                   ]),
                   const SizedBox(height: 16),
@@ -344,13 +320,13 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                     _SummaryPill(
                       label: 'Pemasukan',
                       value: fmtMoney(totals.income, wrap: true),
-                      color: AppColors.income,
+                      color: toneColor(context, 'income'),
                       icon: Icons.south_west_rounded,
                     ),
                     _SummaryPill(
                       label: 'Pengeluaran',
                       value: fmtMoney(totals.expense, wrap: true),
-                      color: AppColors.expense,
+                      color: toneColor(context, 'expense'),
                       icon: Icons.north_east_rounded,
                     ),
                   ]),
@@ -395,7 +371,12 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                           : 'Belum ada transaksi di kantong ini',
                       hint: (_list ?? []).isNotEmpty
                           ? 'Ubah periode, kata kunci, atau filter jenis.'
-                          : 'Tekan "Catat" untuk menambah transaksi pertama.',
+                          : AccessStore.instance.can(
+                              'transaksi',
+                              'initiate',
+                            )
+                              ? 'Tekan "Catat" untuk menambah transaksi pertama.'
+                              : null,
                     ),
                   )
                 : Column(children: [
@@ -473,7 +454,7 @@ class _SummaryPill extends StatelessWidget {
     final dark = isDarkMode(context);
     final foreground = readableTextColor(context, color,
         background: Color.alphaBlend(color.withValues(alpha: dark ? .14 : .09),
-            Theme.of(context).colorScheme.surface));
+            Theme.of(context).cardTheme.color!));
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
@@ -483,7 +464,7 @@ class _SummaryPill extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: AppSpace.lg, color: foreground),
           const SizedBox(width: 4),
           Expanded(
               child: Text(label,
@@ -533,7 +514,6 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
   late final TextEditingController _name;
   late final TextEditingController _description;
   late final TextEditingController _nominal;
-  late final TextEditingController _external;
   late int _jenis;
   Object? _categoryId;
   late DateTime _date;
@@ -547,11 +527,11 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
     super.initState();
     final r = widget.row;
     _name = TextEditingController(text: '${r?['name'] ?? ''}');
-    _description = TextEditingController(text: '${r?['description'] ?? ''}');
+    _description =
+        TextEditingController(text: visibleTransactionNote(r?['description']));
     _nominal = TextEditingController(
-      text: r == null ? '' : '${toNum(r['nominal'])?.toInt() ?? ''}',
+      text: '${toNum(r?['nominal']) ?? ''}'.replaceAll('.', ','),
     );
-    _external = TextEditingController(text: '${r?['externalreference'] ?? ''}');
     _jenis = toNum(r?['jenis'])?.toInt() ?? widget.defaultJenis;
     _categoryId = r?['category'] is Map ? toNum(r!['category']['id']) : null;
     _date = parseDate(r?['transactionDate']) ?? DateTime.now();
@@ -562,7 +542,6 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
     _name.dispose();
     _description.dispose();
     _nominal.dispose();
-    _external.dispose();
     super.dispose();
   }
 
@@ -605,7 +584,7 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
       setState(() => _error = 'Nama transaksi wajib diisi.');
       return;
     }
-    if (nominal == null || nominal <= 0) {
+    if (nominal == null || !nominal.isFinite || nominal <= 0) {
       setState(() => _error = 'Nominal harus lebih dari 0.');
       return;
     }
@@ -623,7 +602,8 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
         await api.updateTransaksi(payload.transaksiUpdate(
           id: widget.row!['id'],
           name: _name.text,
-          description: _description.text,
+          description: updatedTransactionNote(
+              widget.row!['description'], _description.text),
           jenis: _jenis,
           nominal: nominal,
           transactionDate: _date,
@@ -639,7 +619,6 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
           transactionDate: _date,
           akunId: widget.akunId,
           categoryId: _categoryId,
-          externalreference: _external.text,
         ));
       }
       await widget.onSaved();
@@ -709,33 +688,9 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
-                      child: AdaptiveTiles(minWidth: 120, children: [
-                        SizedBox(
-                          child: _SegmentButton(
-                            label: 'Pemasukan',
-                            selected: isIncome,
-                            color: AppColors.income,
-                            onTap: () => _changeDirection(1),
-                          ),
-                        ),
-                        SizedBox(
-                          child: _SegmentButton(
-                            label: 'Pengeluaran',
-                            selected: !isIncome,
-                            color: AppColors.expense,
-                            onTap: () => _changeDirection(2),
-                          ),
-                        ),
-                      ]),
+                    CashDirectionSelector(
+                      value: _jenis,
+                      onChanged: _changeDirection,
                     ),
                     const SizedBox(height: 16),
                     Container(
@@ -870,17 +825,6 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
                       ),
                       maxLines: 2,
                     ),
-                    if (!_isEdit) ...[
-                      const SizedBox(height: 10),
-                      if (diagnosticsAllowed)
-                        TextField(
-                          controller: _external,
-                          decoration: const InputDecoration(
-                            labelText: 'External reference (opsional)',
-                            prefixIcon: Icon(Icons.tag_rounded, size: 19),
-                          ),
-                        ),
-                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 10),
                       Callout(tone: 'error', text: safeErrorText(_error)),
@@ -910,49 +854,6 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
             ),
           ),
         ]),
-      ),
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final Color color;
-  final VoidCallback onTap;
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? color : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppTypography.family,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: selected
-                  ? Colors.white
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
       ),
     );
   }

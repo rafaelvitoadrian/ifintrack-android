@@ -227,9 +227,7 @@ Object? redactLogValue(Object? value, [int depth = 0]) {
   if (value is Map)
     return <String, dynamic>{
       for (final e in value.entries)
-        '${e.key}': RegExp(r'password|token|authorization|salt|pwdhash',
-                    caseSensitive: false)
-                .hasMatch('${e.key}')
+        '${e.key}': isSensitiveField('${e.key}')
             ? '[redacted]'
             : redactLogValue(e.value, depth + 1),
     };

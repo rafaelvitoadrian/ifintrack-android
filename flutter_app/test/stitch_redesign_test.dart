@@ -13,6 +13,7 @@ import 'package:akunkeuangan_mobile/service/access_store.dart';
 import 'package:akunkeuangan_mobile/service/http_client.dart';
 import 'package:akunkeuangan_mobile/store/app_store.dart';
 import 'package:akunkeuangan_mobile/theme.dart';
+import 'package:akunkeuangan_mobile/util/format.dart';
 import 'package:akunkeuangan_mobile/widgets/report_charts.dart';
 import 'agent_fixtures.dart' show allowAgent, mockStorage;
 
@@ -95,6 +96,23 @@ void main() {
         .load();
   });
   setUp(mockStorage);
+  testWidgets('a session without allowed resources can still log out',
+      (tester) async {
+    final original = httpClient;
+    addTearDown(() => httpClient = original);
+    await tester.runAsync(() => allowAgent(ai: false, writes: false));
+    var exited = false;
+    await tester.pumpWidget(MaterialApp(
+        theme: lightTheme(), home: HomeScreen(onLogout: () => exited = true)));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Belum ada menu yang bisa diakses.'), findsOneWidget);
+    await tester.tap(find.text('Keluar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Keluar'));
+    await tester.pumpAndSettle();
+    expect(exited, isTrue);
+  });
   testWidgets(
       'chart colors and filled button focus remain readable on both themes',
       (tester) async {
@@ -181,6 +199,36 @@ void main() {
       await tester.tap(find.byTooltip('Sembunyikan saldo'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Tampilkan saldo'), findsOneWidget);
+      await tester.tap(find.descendant(
+          of: find.byType(AppBar), matching: find.text('CashFlowDaily')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pilih Kantong'), findsOneWidget);
+      expect(find.textContaining(fmtMoney(15000000)), findsNothing);
+      await tester.enterText(find.byType(TextField).last, 'Tab');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 695);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tab'), findsOneWidget);
+      expect(find.text('Tabungan'), findsOneWidget);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tabungan').last);
+      await tester.pumpAndSettle();
+      expect(AppStore.instance.activeAccountId, 2);
+      expect(find.byTooltip('Tampilkan saldo'), findsOneWidget);
+      await tester.tap(find.byType(NavigationDestination).at(2));
+      await tester.pumpAndSettle();
+      expect(find.text(fmtMoney(26022344, wrap: true)), findsNothing);
+      expect(find.text(fmtMoney(7602344, wrap: true)), findsNothing);
+      await tester.tap(find.byType(NavigationDestination).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(
+          of: find.byType(AppBar), matching: find.text('Tabungan')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CashFlowDaily').last);
+      await tester.pumpAndSettle();
+      expect(AppStore.instance.activeAccountId, 1);
       await tester.tap(find.byTooltip('Tampilkan saldo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Catat kas'));
@@ -216,6 +264,30 @@ void main() {
         expect(tester.takeException(), isNull);
         if (tab != 0)
           await _capture(tester, 'tab-$tab-${dark ? 'dark' : 'light'}');
+        if (tab == 1 || tab == 2) {
+          final label = tab == 1 ? 'Cari transaksi' : 'Cari kantong';
+          final field = find.widgetWithText(TextField, label);
+          await tester.enterText(field, 'Tidak ditemukan');
+          await tester.pumpAndSettle();
+          expect(find.text('Surplus'), findsNothing);
+          expect(find.text('Defisit'), findsNothing);
+          await tester.tap(find.byTooltip('Hapus pencarian'));
+          await tester.pumpAndSettle();
+          expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+          if (tab == 1) expect(find.text('Surplus'), findsOneWidget);
+        }
+        if (tab == 4) {
+          await tester.tap(find.text('Kategori'));
+          await tester.pumpAndSettle();
+          await _capture(tester, 'categories-${dark ? 'dark' : 'light'}');
+          await tester.tap(find.text('Tambah'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Batal'));
+          await tester.pumpAndSettle();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text('Keluar'), findsOneWidget);
+        }
       }
       await tester.tap(find.text('Analisis'));
       await tester.pumpAndSettle();
@@ -226,6 +298,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Kantong Saya'), findsOneWidget);
       expect(AccessStore.instance.can('transaksi', 'initiate'), isTrue);
+      expect(writes, 0);
     }
   });
 }
