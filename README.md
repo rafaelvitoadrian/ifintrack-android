@@ -1,6 +1,7 @@
 # iFintract Android
 
 **1.5.1 RC 1** memperbarui privasi saldo, navigasi, formulir dan pemuatan aset. Baca [audit per layar dan status verifikasi Android](docs/UI_AUDIT_1.5.1.md). Kandidat ini berisi kode sumber. APK distribusi masih memerlukan signing privat dan pengujian perangkat.
+Panduan GitHub Actions dan distribusi Android tersedia di [CI/CD GitHub](docs/GITHUB_CI.md).
 
 v1.5.0 menghubungkan chatbot Tebby langsung ke [agent-service Cloudflare proyek web](docs/CHATBOT_AGENT_SERVICE.md) di `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`. Layout percakapan, riwayat server, persetujuan perubahan, PDF/foto dan dikte mengikuti chatbot React dengan warna Android yang sudah ada. Gateway lama dan pengaturan router per perangkat tidak dipakai lagi.
 

@@ -33,7 +33,9 @@ def property_value(value):
 
 
 def version_code(env):
-    value = int(env.get('ANDROID_VERSION_CODE_BASE', '5000')) + int(env['CI_PIPELINE_IID'])
+    run_number = (env['GITHUB_RUN_NUMBER'] if env.get('GITHUB_ACTIONS') == 'true'
+                  else env['CI_PIPELINE_IID'])
+    value = int(env.get('ANDROID_VERSION_CODE_BASE') or '5000') + int(run_number)
     if not 1 <= value <= 2100000000:
         raise ValueError('Android versionCode is outside the supported range.')
     return value
@@ -41,7 +43,10 @@ def version_code(env):
 
 def main():
     env = os.environ.copy()
-    if env.get('CI_COMMIT_REF_PROTECTED') != 'true':
+    if env.get('GITHUB_ACTIONS') == 'true':
+        if env.get('GITHUB_REF_TYPE') != 'tag':
+            raise ValueError('GitHub release signing requires a tag.')
+    elif env.get('CI_COMMIT_REF_PROTECTED') != 'true':
         raise ValueError('Release signing requires a protected GitLab branch/tag.')
     flavor = env.get('ANDROID_FLAVOR', '')
     if flavor not in ('basic', 'notifications'):
@@ -49,7 +54,7 @@ def main():
     required = ['API_HOST', 'AGENT_HOST', 'ANDROID_KEYSTORE_BASE64',
                 'ANDROID_STORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS']
     if any(not env.get(key) for key in required):
-        raise ValueError('Missing required release variables; see docs/GITLAB_CI.md.')
+        raise ValueError('Missing required release variables; see docs/GITHUB_CI.md or docs/GITLAB_CI.md.')
     api, agent = origin(env['API_HOST']), origin(env['AGENT_HOST'])
     number = version_code(env)
     root = Path(__file__).resolve().parents[1]
