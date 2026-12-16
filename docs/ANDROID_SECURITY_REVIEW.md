@@ -17,6 +17,8 @@ Acuan untuk APK adalah [OWASP Mobile Top 10](https://owasp.org/www-project-mobil
 
 ## Audit layar
 
+Latar kartu pernah menutupi umpan balik sentuhan ListTile pada SDK baru. Kartu bersama kini memakai Material dan Ink untuk login, daftar menu, Pengaturan dan antrean bank.
+
 Tema, font lokal, ikon dan komponen yang ada dipertahankan. Pratinjau renderer menggunakan data uji. Pemeriksaan mencakup tema terang dan gelap, lebar ponsel dan tablet, landscape, skala teks besar dan papan ketik sesuai matriks tes.
 
 | Layar atau alur | Hasil peninjauan |
@@ -35,3 +37,5 @@ Tema, font lokal, ikon dan komponen yang ada dipertahankan. Pratinjau renderer m
 | Antrean notifikasi dan tinjau draf | Status akses dan tindakan konfirmasi draf tersedia sebelum pengiriman. Nama aplikasi diselaraskan dengan label Android. |
 
 Pemeriksaan ini tidak mengukur pengalaman TalkBack pada perangkat fisik atau menyatakan semua kondisi layar bebas masalah.
+
+GitHub Actions memindai versi Pub dan artefak Maven yang benar-benar di-resolve pada tiap varian QA melalui OSV, lalu memeriksa label dan tanda tangan APK. Versi Flutter ini menetapkan Android 7.0 (API 24) sebagai minimum. Sebelum perubahan SDK, aplikasi mengikuti minimum API 21.

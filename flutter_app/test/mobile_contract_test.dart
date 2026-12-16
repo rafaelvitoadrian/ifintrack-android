@@ -179,6 +179,10 @@ void main() {
     try {
       await expectLater(post('/api/v1/category', const RequestOpts(json: {})),
           throwsA(isA<ApiError>()));
+      for (final host in ['http://server.test', 'https://another.test']) {
+        await expectLater(get('/read', RequestOpts(host: host)),
+            throwsA(isA<ApiError>()));
+      }
       expect(calls, 0);
       expect((await get('/read')).data, {'name': 'Kopi ☕ • café'});
       expect(

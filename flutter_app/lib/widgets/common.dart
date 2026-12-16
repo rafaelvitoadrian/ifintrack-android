@@ -378,23 +378,21 @@ class AppCard extends StatelessWidget {
                 : AppColors.lineLight.withValues(alpha: 0.9),
           ),
     );
-    if (onTap == null)
-      return Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: decoration,
-          child: child);
+    final content = Padding(
+      padding: padding,
+      child: SizedBox(width: double.infinity, child: child),
+    );
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: Ink(
         decoration: decoration,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(
-              padding: padding,
-              child: SizedBox(width: double.infinity, child: child)),
-        ),
+        child: onTap == null
+            ? content
+            : InkWell(
+                borderRadius: BorderRadius.circular(radius),
+                onTap: onTap,
+                child: content,
+              ),
       ),
     );
   }
