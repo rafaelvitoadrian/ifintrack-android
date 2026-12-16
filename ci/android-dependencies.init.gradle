@@ -1,0 +1,18 @@
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.tasks.register('auditRuntimeDependencies') {
+            doLast {
+                def name = project.providers.gradleProperty('auditConfiguration').get()
+                def artifacts = project.configurations.getByName(name).incoming.artifacts.artifacts
+                def packages = artifacts.collect { it.id.componentIdentifier }
+                    .findAll { it instanceof ModuleComponentIdentifier }
+                    .collect { [name: it.group + ':' + it.module, version: it.version] }
+                    .unique()
+                new File(project.buildDir, 'audit-runtime.json').text = JsonOutput.toJson(packages)
+            }
+        }
+    }
+}

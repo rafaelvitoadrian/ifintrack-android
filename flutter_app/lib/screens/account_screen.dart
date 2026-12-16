@@ -594,7 +594,7 @@ class _ActivationFieldState extends State<_ActivationField> {
   Widget build(BuildContext context) {
     return DropdownButtonFormField<int>(
       isExpanded: true,
-      value: kActivationLabels.containsKey(_value) ? _value : null,
+      initialValue: kActivationLabels.containsKey(_value) ? _value : null,
       decoration: const InputDecoration(
         labelText: 'Status',
         prefixIcon: Icon(Icons.verified_user_outlined, size: 19),

@@ -147,7 +147,7 @@ ThemeData _build(Brightness brightness) {
         centerTitle: false,
         titleTextStyle: type(20, FontWeight.w700),
         iconTheme: IconThemeData(color: text, size: 22)),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
         color: card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -223,7 +223,7 @@ ThemeData _build(Brightness brightness) {
         contentTextStyle: type(14, FontWeight.w400, color: Colors.white),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md))),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
         backgroundColor: card,
         surfaceTintColor: Colors.transparent,
         elevation: 4,

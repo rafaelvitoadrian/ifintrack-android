@@ -179,7 +179,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
                   isExpanded: true,
-                  value: activation,
+                  initialValue: activation,
                   decoration: const InputDecoration(labelText: 'Status awal'),
                   items: kActivationLabels.entries
                       .map((l) =>
@@ -255,7 +255,7 @@ class _UsersScreenState extends State<UsersScreen> {
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
             isExpanded: true,
-            value:
+            initialValue:
                 kActivationLabels.containsKey(activation) ? activation : null,
             decoration: const InputDecoration(labelText: 'Status'),
             items: kActivationLabels.entries

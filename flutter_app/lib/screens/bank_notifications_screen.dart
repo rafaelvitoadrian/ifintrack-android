@@ -486,7 +486,7 @@ class _BankNotificationEditorState extends State<BankNotificationEditor> {
                   const SizedBox(height: 14),
                   if (_loading) const LinearProgressIndicator(),
                   DropdownButtonFormField<String>(
-                    value: _accountId.isEmpty ? null : _accountId,
+                    initialValue: _accountId.isEmpty ? null : _accountId,
                     isExpanded: true,
                     decoration: const InputDecoration(
                         labelText: 'Rekening tujuan pencatatan',

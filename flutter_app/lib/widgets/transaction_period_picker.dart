@@ -51,7 +51,7 @@ class TransactionPeriodPicker extends StatelessWidget {
                         : 'Pilih tahun'),
                     content: Column(mainAxisSize: MainAxisSize.min, children: [
                       DropdownButtonFormField<int>(
-                          value: year,
+                          initialValue: year,
                           isExpanded: true,
                           decoration: const InputDecoration(labelText: 'Tahun'),
                           items: [
@@ -62,7 +62,7 @@ class TransactionPeriodPicker extends StatelessWidget {
                       if (next == TransactionPeriod.month) ...[
                         const SizedBox(height: 12),
                         DropdownButtonFormField<int>(
-                            value: month,
+                            initialValue: month,
                             isExpanded: true,
                             decoration:
                                 const InputDecoration(labelText: 'Bulan'),

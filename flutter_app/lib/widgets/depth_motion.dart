@@ -31,7 +31,7 @@ class _DepthMotionState extends State<DepthMotion>
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
-    if (_reduced || !TickerMode.of(context)) {
+    if (_reduced || !TickerMode.valuesOf(context).enabled) {
       _controller.stop();
       _tilt = const AlwaysStoppedAnimation(Offset.zero);
     } else if (!_started) {
@@ -53,7 +53,7 @@ class _DepthMotionState extends State<DepthMotion>
   }
 
   void _move(Offset target) {
-    if (_reduced || !_foreground || !TickerMode.of(context)) return;
+    if (_reduced || !_foreground || !TickerMode.valuesOf(context).enabled) return;
     setState(() {
       _tilt = Tween(begin: _tilt.value, end: target).animate(
           CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
