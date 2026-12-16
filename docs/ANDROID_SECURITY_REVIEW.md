@@ -39,3 +39,5 @@ Tema, font lokal, ikon dan komponen yang ada dipertahankan. Pratinjau renderer m
 Pemeriksaan ini tidak mengukur pengalaman TalkBack pada perangkat fisik atau menyatakan semua kondisi layar bebas masalah.
 
 GitHub Actions memindai versi Pub dan artefak Maven yang benar-benar di-resolve pada tiap varian QA melalui OSV, lalu memeriksa label dan tanda tangan APK. Versi Flutter ini menetapkan Android 7.0 (API 24) sebagai minimum. Sebelum perubahan SDK, aplikasi mengikuti minimum API 21.
+
+Pada varian notifications QA, OSV mengembalikan nol advisory untuk 104 pasangan paket dan versi Pub/Maven setelah pembaruan SDK. Hasil mencerminkan basis data pada waktu kueri. Pemindaian terpisah atas dependensi produksi gateway lama dengan npm audit juga mengembalikan nol temuan. Gateway tersebut tidak dikemas dalam APK.
