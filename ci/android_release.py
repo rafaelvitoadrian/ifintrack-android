@@ -82,7 +82,7 @@ def main():
                        app / f'build/app/outputs/bundle/{flavor}Release/app-{flavor}-release.aab']
             hashes = []
             for source in sources:
-                name = f'iFintract-{flavor}-{number}{source.suffix}'
+                name = f'iFintrack-{flavor}-{number}{source.suffix}'
                 target = output / name
                 shutil.copyfile(source, target)
                 hashes.append(hashlib.sha256(target.read_bytes()).hexdigest() + '  ' + name)

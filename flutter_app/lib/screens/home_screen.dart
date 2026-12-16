@@ -342,7 +342,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-                title: const Text('Keluar dari iFintract?'),
+                title: const Text('Keluar dari iFintrack?'),
                 content: const Text(
                     'Anda perlu masuk kembali untuk membuka kantong.'),
                 actions: [

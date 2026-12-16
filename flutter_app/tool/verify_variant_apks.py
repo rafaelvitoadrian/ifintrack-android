@@ -16,7 +16,7 @@ for name in args.apks:
     path = Path(name)
     basic = '-basic-' in path.name
     expected = 'com.vito.ifintract.basic' if basic else 'com.vito.ifintract'
-    expected_label = 'iFintract' if basic else 'iFintract Notifikasi'
+    expected_label = 'iFintrack'
     def run(tool, *parameters):
         if os.name == 'nt' and tool == 'apksigner':
             java = str(Path(os.environ['JAVA_HOME']) / 'bin/java.exe')

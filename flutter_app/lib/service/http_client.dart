@@ -91,7 +91,12 @@ Future<ApiResponse> request(
       ['POST', 'PUT', 'PATCH', 'DELETE'].contains(method)) {
     throw ApiError('Profil izin tidak mengizinkan tindakan ini.', status: 403);
   }
-  final url = buildUri(path, host, opts.query);
+  final origin = SessionStore.httpsOrigin(host);
+  if (origin == null ||
+      (opts.auth && origin != SessionStore.httpsOrigin(session.host))) {
+    throw ApiError('Alamat server tidak diizinkan.', status: 400);
+  }
+  final url = buildUri(path, origin, opts.query);
   final headers = <String, String>{...(opts.headers ?? {})};
 
   if (opts.auth && session.token.isNotEmpty) {
@@ -107,6 +112,7 @@ Future<ApiResponse> request(
     if (opts.bodyBytes != null && opts.boundary != null) {
       // Package multipart menambahkan boundary ke Content-Type.
       final req = http.MultipartRequest(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..files.add(http.MultipartFile.fromBytes('file', opts.bodyBytes!,
             filename: opts.boundary));
@@ -120,6 +126,7 @@ Future<ApiResponse> request(
               '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
           .join('&');
       final req = http.Request(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..body = body;
       return client.send(req).then(http.Response.fromStream);
@@ -127,12 +134,15 @@ Future<ApiResponse> request(
     if (opts.json != null) {
       headers['Content-Type'] = 'application/json';
       final req = http.Request(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..encoding = Encoding.getByName('utf-8')!
         ..body = jsonEncode(opts.json);
       return client.send(req).then(http.Response.fromStream);
     }
-    final req = http.Request(method, url)..headers.addAll(headers);
+    final req = http.Request(method, url)
+      ..followRedirects = false
+      ..headers.addAll(headers);
     return client.send(req).then(http.Response.fromStream);
   }
 

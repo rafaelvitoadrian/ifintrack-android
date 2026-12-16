@@ -224,7 +224,7 @@ class _AdvancedSettings extends StatelessWidget {
           _Section(
             icon: Icons.dns_outlined,
             title: 'Koneksi',
-            subtitle: 'Server iFintract dan Tebby',
+            subtitle: 'Server iFintrack dan Tebby',
             child: const Column(children: [
               _AddressEditor(tebby: false),
               Divider(height: AppSpace.xxl),
@@ -349,7 +349,7 @@ class _AddressEditorState extends State<_AddressEditor> {
             ? 'Nonaktifkan Tebby?'
             : widget.tebby
                 ? 'Ubah layanan Tebby?'
-                : 'Ganti server iFintract?',
+                : 'Ganti server iFintrack?',
         disable
             ? 'Chat tidak tersedia sampai Anda mengatur kembali alamat layanan Tebby.'
             : widget.tebby

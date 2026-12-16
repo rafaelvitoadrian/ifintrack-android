@@ -105,7 +105,7 @@ class SessionStore extends ChangeNotifier {
       _loginAt = int.tryParse(loginAt ?? '') ?? 0;
       final savedHost =
           normalizeHost((host ?? '').isEmpty ? Cfg.defaultHost : host!);
-      final migrateDefault =
+      final migrateDefault = httpsOrigin(savedHost) == null ||
           savedHost == 'https://api-fintrack.rafaelvito.online' &&
               savedHost != Cfg.defaultHost;
       _host = migrateDefault ? Cfg.defaultHost : savedHost;

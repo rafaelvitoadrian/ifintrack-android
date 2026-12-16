@@ -1,4 +1,4 @@
-/// Komponen bersama mengikuti token warna, jarak, dan radius iFintract.
+/// Komponen bersama mengikuti token warna, jarak, dan radius iFintrack.
 library;
 
 import 'dart:convert' show JsonEncoder;

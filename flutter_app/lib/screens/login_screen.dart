@@ -1,4 +1,4 @@
-/// Full-screen iFintract login, with optional connection settings and v2 auth.
+/// Full-screen iFintrack login, with optional connection settings and v2 auth.
 library;
 
 import 'package:flutter/material.dart';
@@ -58,7 +58,14 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-    final host = SessionStore.normalizeHost(raw);
+    final host = SessionStore.httpsOrigin(raw);
+    if (host == null) {
+      setState(() {
+        _pingText = 'Gunakan alamat HTTPS tanpa jalur atau parameter.';
+        _pingColor = AppColors.expense;
+      });
+      return;
+    }
     setState(() {
       _pinging = true;
       _pingText = 'Menguji koneksi...';
@@ -66,9 +73,6 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     final started = DateTime.now();
     try {
-      await _session.setHost(host);
-      if (!mounted) return;
-      _host.text = host;
       final res = await api.ping(host, true);
       if (!mounted) return;
       setState(() {
@@ -98,7 +102,11 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'Isi alamat server.');
       return;
     }
-    final host = SessionStore.normalizeHost(rawHost);
+    final host = SessionStore.httpsOrigin(rawHost);
+    if (host == null) {
+      setState(() => _error = 'Gunakan alamat server HTTPS yang valid.');
+      return;
+    }
     if (_identity.text.trim().isEmpty) {
       setState(() => _error = 'Isi email atau nama pengguna.');
       return;
@@ -286,7 +294,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             controller: _host,
                                             decoration: InputDecoration(
                                               labelText: 'Server',
-                                              hintText: 'host:port',
+                                              hintText: 'https://',
                                               prefixIcon: const Icon(
                                                   Icons.dns_outlined,
                                                   size: 19),

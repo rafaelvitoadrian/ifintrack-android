@@ -66,7 +66,7 @@ object BankNotificationRuntime {
         builder.setSmallIcon(R.drawable.ic_bank_notification).setContentIntent(pending).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_REMINDER)
             .setContentTitle(when { full -> "Antrean transaksi penuh"; storageError -> "Penangkapan transaksi perlu diperiksa"; else -> "Transaksi bank siap dicatat" })
-            .setContentText(when { full -> "Penangkapan dijeda. Buka antrean dan periksa notifikasi bank terbaru."; storageError -> "Buka iFintract untuk memeriksa penyimpanan lokal."; else -> "Pilih rekening dan kategori di iFintract. Draf tersimpan di perangkat." })
+            .setContentText(when { full -> "Penangkapan dijeda. Buka antrean dan periksa notifikasi bank terbaru."; storageError -> "Buka iFintrack untuk memeriksa penyimpanan lokal."; else -> "Pilih rekening dan kategori di iFintrack. Draf tersimpan di perangkat." })
             .setPriority(Notification.PRIORITY_HIGH).setOnlyAlertOnce(true)
         try { manager.notify(id?.hashCode() ?: 9001, builder.build()) } catch (_: SecurityException) { /* user revoked permission */ }
     }

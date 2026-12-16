@@ -300,7 +300,6 @@ class _AccountScreenState extends State<AccountScreen> {
         children: [
           PageHeader(
             title: 'Kantong Saya',
-            subtitle: 'Kelola kantong dan rekening Anda.',
             actions: [
               FilledButton.icon(
                 onPressed: AccessStore.instance.can('akun', 'initiate')

@@ -88,6 +88,7 @@ class ChatMediaBridge(private val activity: Activity, messenger: BinaryMessenger
         val uri = data?.data
         if (uri == null) { result.success(null); return true }
         background(result) {
+            require(uri.scheme == "content") { "Pilih lampiran melalui pemilih dokumen Android." }
             var name = ""
             activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) name = cursor.getString(0).orEmpty()

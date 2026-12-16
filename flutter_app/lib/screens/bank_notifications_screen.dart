@@ -66,10 +66,10 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
                 title: const Text('Tangkap notifikasi bank?'),
                 content: const SingleChildScrollView(
                     child: Text(
-                        'iFintract membaca nominal dan keterangan transaksi dari notifikasi '
+                        'iFintrack membaca nominal dan keterangan transaksi dari notifikasi '
                         'OCTO, myBCA, dan BCA mobile di perangkat ini. Draf disimpan di perangkat '
                         'sampai Anda memilih rekening dan kategori, lalu menyetujuinya.\n\n'
-                        'Aktifkan akses notifikasi untuk iFintract pada pengaturan Android. '
+                        'Aktifkan akses notifikasi untuk iFintrack pada pengaturan Android. '
                         'Fitur dapat dimatikan kapan saja.')),
                 actions: [
                   TextButton(
@@ -154,7 +154,7 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
                                   icon: const Icon(
                                       Icons.notifications_active_outlined),
                                   label: const Text(
-                                      'Izinkan pengingat iFintract')),
+                                      'Izinkan pengingat iFintrack')),
                             if (_service.enabled &&
                                 _service.permissionGranted &&
                                 !_service.connected)
@@ -167,7 +167,7 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
                                       'Penyimpanan antrean penuh. Selesaikan draf yang tertunda agar notifikasi baru dapat ditangkap.'),
                             const SizedBox(height: 8),
                             Text(
-                                'Saat aplikasi tertutup, ketuk notifikasi iFintract untuk memilih rekening. '
+                                'Saat aplikasi tertutup, ketuk notifikasi iFintrack untuk memilih rekening. '
                                 'Jika internet buruk, draf tetap tersedia di sini.',
                                 style: Theme.of(context).textTheme.bodySmall),
                           ])),

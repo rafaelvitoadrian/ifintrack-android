@@ -385,7 +385,6 @@ class _UsersScreenState extends State<UsersScreen> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         PageHeader(
           title: 'Pengguna',
-          subtitle: 'Kelola pengguna dan status akun.',
           actions: [
             if (canEdit)
               FilledButton.icon(

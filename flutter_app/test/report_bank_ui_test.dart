@@ -97,7 +97,7 @@ void main() {
     });
     addTearDown(() => httpClient = oldClient);
     await tester.runAsync(() async {
-      await SessionStore.instance.setHost('http://fixture:9091');
+      await SessionStore.instance.setHost('https://fixture:9091');
       await SessionStore.instance.setSession('fixture-token', 'fixture-user');
       await AccessStore.instance.load();
     });

@@ -262,7 +262,7 @@ void main() {
       });
       if (size.width == 320) {
         await tester.runAsync(() async {
-          await SessionStore.instance.setHost('http://127.0.0.1:9090');
+          await SessionStore.instance.setHost('https://127.0.0.1:9090');
           await SessionStore.instance.setSession('test-token', 'test');
           await AccessStore.instance.load();
         });

@@ -63,10 +63,10 @@ jobs:
         run: |
           flutter build apk --debug --no-pub --flavor "$FLAVOR"
           mkdir -p ../.ci-artifacts
-          cp "build/app/outputs/flutter-apk/app-$FLAVOR-debug.apk" "../.ci-artifacts/iFintract-$FLAVOR-QA.apk"
+          cp "build/app/outputs/flutter-apk/app-$FLAVOR-debug.apk" "../.ci-artifacts/iFintrack-$FLAVOR-QA.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: iFintract-${{ matrix.flavor }}-QA
+          name: iFintrack-${{ matrix.flavor }}-QA
           path: .ci-artifacts/*.apk
           include-hidden-files: true
           if-no-files-found: error
@@ -171,17 +171,17 @@ jobs:
           jq -e '.conclusion == "success" and .path == ".github/workflows/android.yml" and .event == "workflow_dispatch"' source-run.json
           SOURCE_SHA=$(jq -r '.head_sha' source-run.json)
           [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          RELEASE_TAG="settings-qa-${SOURCE_SHA:0:7}"
-          gh run download "$SOURCE_RUN" --name iFintract-basic-QA --dir apks
-          gh run download "$SOURCE_RUN" --name iFintract-notifications-QA --dir apks
-          test -s apks/iFintract-basic-QA.apk
-          test -s apks/iFintract-notifications-QA.apk
-          unzip -tq apks/iFintract-basic-QA.apk
-          unzip -tq apks/iFintract-notifications-QA.apk
+          RELEASE_TAG="ifintrack-qa-${SOURCE_SHA:0:7}"
+          gh run download "$SOURCE_RUN" --name iFintrack-basic-QA --dir apks
+          gh run download "$SOURCE_RUN" --name iFintrack-notifications-QA --dir apks
+          test -s apks/iFintrack-basic-QA.apk
+          test -s apks/iFintrack-notifications-QA.apk
+          unzip -tq apks/iFintrack-basic-QA.apk
+          unzip -tq apks/iFintrack-notifications-QA.apk
           {
-            echo "Perbaikan Pengaturan iFintract pada commit $SOURCE_SHA."
+            echo "Build Android iFintrack pada commit $SOURCE_SHA."
             echo
-            echo 'Pilihan tema, ringkasan sesi, konfirmasi pergantian server dan reset diperbaiki. Koneksi dan Diagnostik mengikuti izin backend. Log dibersihkan ketika sesi atau akses berakhir.'
+            echo 'Koneksi API memakai HTTPS. Antrean notifikasi baru memerlukan Android Keystore. Kedua varian memakai nama iFintrack.'
             echo
             echo "Kedua APK diambil langsung dari hasil GitHub Actions https://github.com/$GH_REPO/actions/runs/$SOURCE_RUN tanpa build ulang di VM."
             echo
@@ -195,4 +195,4 @@ jobs:
             (cd apks && sha256sum *.apk)
             echo '```'
           } > notes.md
-          gh release create "$RELEASE_TAG" apks/iFintract-basic-QA.apk apks/iFintract-notifications-QA.apk --target "$SOURCE_SHA" --prerelease --title 'iFintract — Pengaturan (QA basic dan notifications)' --notes-file notes.md
+          gh release create "$RELEASE_TAG" apks/iFintrack-basic-QA.apk apks/iFintrack-notifications-QA.apk --target "$SOURCE_SHA" --prerelease --title 'iFintrack — Android QA' --notes-file notes.md
