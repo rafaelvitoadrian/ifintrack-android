@@ -7,6 +7,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      direct_qa_release:
+        description: 'Build, verify and publish both QA APKs directly to a prerelease'
+        type: boolean
+        default: false
       publish_qa_run_id:
         description: 'Publish the two QA APKs from an existing successful Android CI run, without rebuilding'
         required: false
@@ -39,7 +43,7 @@ jobs:
   qa:
     name: QA APK (${{ matrix.flavor }})
     needs: checks
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && !inputs.direct_qa_release)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
@@ -60,17 +64,7 @@ jobs:
         env:
           IFINTRACK_QA: '1'
           FLAVOR: ${{ matrix.flavor }}
-        run: |
-          flutter build apk --debug --no-pub --flavor "$FLAVOR"
-          (cd android && ./gradlew --quiet -I ../../ci/android-dependencies.init.gradle :app:auditRuntimeDependencies "-PauditConfiguration=${FLAVOR}DebugRuntimeClasspath")
-          python3 ../ci/audit_android_packages.py build/app/audit-runtime.json
-          apk="build/app/outputs/flutter-apk/app-$FLAVOR-debug.apk"
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/apksigner" verify "$apk"
-          "$tools/aapt" dump badging "$apk" > build/qa-badging.txt
-          grep -Fx "application-label:'iFintrack'" build/qa-badging.txt
-          mkdir -p ../.ci-artifacts
-          cp "build/app/outputs/flutter-apk/app-$FLAVOR-debug.apk" "../.ci-artifacts/iFintrack-$FLAVOR-QA.apk"
+        run: bash ../ci/build_qa_apk.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: iFintrack-${{ matrix.flavor }}-QA
@@ -78,6 +72,38 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+
+  direct-qa:
+    name: Publish verified iFintrack APKs
+    permissions:
+      contents: write
+    needs: checks
+    if: inputs.direct_qa_release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/flutter-setup
+      - run: bash ci/android-setup.sh
+      - name: Build and verify both flavors
+        working-directory: flutter_app
+        env:
+          IFINTRACK_QA: '1'
+        run: |
+          FLAVOR=basic bash ../ci/build_qa_apk.sh
+          FLAVOR=notifications bash ../ci/build_qa_apk.sh
+      - name: Publish QA prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ifintrack-qa-${GITHUB_SHA:0:7}"
+          gh release create "$tag" .ci-artifacts/*.apk --target "$GITHUB_SHA" --prerelease --title 'iFintrack Android — audit keamanan dan UI (QA)' --notes-file docs/ANDROID_SECURITY_REVIEW.md
 
   signed:
     name: Signed Android release (${{ matrix.flavor }})
