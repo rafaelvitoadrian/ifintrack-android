@@ -1,5 +1,5 @@
 /// screens/users_screen.dart - Padanan pages/UsersPage.jsx (web): CRUD user
-/// v2 + warning kerusakan password + delete khusus (hanya revisi future-ready).
+/// v2 + warning kerusakan password.
 library;
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,6 @@ import '../service/diagnostics.dart';
 import '../config.dart';
 import '../service/access_store.dart';
 import '../service/api.dart';
-import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../util/format.dart';
 import '../util/list_page.dart';
@@ -316,32 +315,16 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _handleDelete(Map<String, dynamic> row) async {
-    final ok = await _confirm('Hapus pengguna',
-        'Hapus pengguna ${row['name'] ?? row['email']}?${diagnosticsAllowed ? '\n\n${kNotes['userDeleteNote']}' : ''}',
-        confirmLabel: 'Hapus');
-    if (!ok) return;
-    try {
-      await api.deleteUser('${row['id']}');
-      _snack('Pengguna dihapus.');
-      _reload();
-    } on ApiError catch (err) {
-      await showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Hapus gagal'),
-          content: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Callout(tone: 'error', text: safeErrorText(err.message)),
-            if (err.body != null) RawJsonSection(value: err.body),
-          ])),
-          actions: [
-            FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Tutup')),
-          ],
-        ),
-      );
-    }
+    final deleted = await confirmDelete(context,
+        title: 'Hapus pengguna?',
+        message: 'Pengguna “${row['name'] ?? row['email'] ?? '-'}” akan '
+            'dihapus dan tidak bisa masuk lagi.',
+        inUse: 'Pengguna masih memiliki kantong. '
+            'Kantongnya harus dihapus oleh pemiliknya dulu.',
+        delete: () => api.deleteUser('${row['id']}'));
+    if (!deleted) return;
+    _snack('Pengguna dihapus.');
+    if (mounted) await _reload();
   }
 
   void _snack(String message, {bool error = false}) {
@@ -357,13 +340,12 @@ class _UsersScreenState extends State<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final canEdit = AccessStore.instance.can('users', 'initiate');
+    final canDelete = AccessStore.instance.can('users', 'approve');
     final scheme = Theme.of(context).colorScheme;
     return RefreshIndicator(
-      onRefresh: _reload,
-      child: ListView(padding: const EdgeInsets.all(16), children: [
-        PageHeader(
-          title: 'Pengguna',
-          actions: [
+        onRefresh: _reload,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          PageHeader(title: 'Pengguna', actions: [
             if (canEdit)
               FilledButton.icon(
                   onPressed: _openCreate,
@@ -445,11 +427,14 @@ class _UsersScreenState extends State<UsersScreen> {
                                 itemBuilder: (_) => [
                                       const PopupMenuItem(
                                           value: 'edit', child: Text('Ubah')),
-                                      PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('Hapus',
-                                              style: TextStyle(
-                                                  color: scheme.error)))
+                                      // Server mewajibkan level Approve dan
+                                      // menolak menghapus akun sendiri.
+                                      if (canDelete && !self)
+                                        PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('Hapus',
+                                                style: TextStyle(
+                                                    color: scheme.error)))
                                     ])
                         ])));
               })

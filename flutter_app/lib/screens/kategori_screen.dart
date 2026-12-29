@@ -196,6 +196,15 @@ class _KategoriScreenState extends State<KategoriScreen> {
         actions: [
           if (AccessStore.instance.can('kategori', 'initiate'))
             TextButton(
+                style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error),
+                onPressed: () {
+                  Navigator.pop(context);
+                  _delete(fresh);
+                },
+                child: const Text('Hapus')),
+          if (AccessStore.instance.can('kategori', 'initiate'))
+            TextButton(
               onPressed: () {
                 Navigator.pop(context);
                 _openForm(row: fresh);
@@ -208,6 +217,19 @@ class _KategoriScreenState extends State<KategoriScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _delete(Map<String, dynamic> row) async {
+    final deleted = await confirmDelete(context,
+        title: 'Hapus kategori?',
+        message: 'Kategori “${row['category_name'] ?? '-'}” akan dihapus.',
+        inUse: 'Kategori masih dipakai transaksi. '
+            'Hapus atau pindahkan transaksinya dulu.',
+        delete: () => api.deleteKategori('${row['id']}'));
+    if (!deleted) return;
+    AppStore.instance.invalidateData('${_gate.account?['id']}');
+    _snack('Kategori dihapus.');
+    if (mounted) await _load();
   }
 
   void _snack(String message, {bool error = false}) {

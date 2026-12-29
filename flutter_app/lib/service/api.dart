@@ -412,50 +412,17 @@ class Api {
           RequestOpts(
               json: userUpdate(record, values), timeoutMs: Cfg.writeTimeoutMs));
 
-  /// Jika master gagal dihapus, cari revisi future-ready yang menunjuk master itu.
-  Future<ApiResponse> deleteUser(String id, [RequestOpts? opts]) async {
-    final master =
-        await freshUser(id, opts).catchError((_) => <String, dynamic>{});
-    final candidates = <({String id, String label})>[];
-    if (master.isNotEmpty) candidates.add((id: id, label: 'master #$id'));
-    final rev = master['identRevision'];
-    if (master.isNotEmpty && rev != null) {
-      candidates.add((id: '$rev', label: 'revisi #$rev'));
-    }
-    if (candidates.isEmpty) {
-      throw ApiError('Tidak ada data user untuk dihapus.', status: 404);
-    }
+  /// Server yang memutuskan boleh tidaknya data dihapus: 409 berarti masih
+  /// dipakai, 404 sudah tidak ada, 405 server lama tanpa endpoint hapus.
+  Future<ApiResponse> _delete(String path) =>
+      del(path, const RequestOpts(timeoutMs: Cfg.writeTimeoutMs));
 
-    final errors = <String>[];
-    for (final c in candidates) {
-      final row = await getUser(c.id, opts).catchError((_) => null);
-      if (row == null || row.isEmpty) {
-        errors.add('${c.label}: tidak ada datanya');
-        continue;
-      }
-      final revState = row['revisionState'];
-      final ready = revState is Map &&
-          (revState['ready'] == true ||
-              '${revState['ready']}'.toLowerCase() == 'true');
-      final effectiveFrom = row['revisionEffectiveFrom'];
-      final isFutureReady =
-          ready && (effectiveFrom == null || '$effectiveFrom'.isEmpty);
-      if (!isFutureReady) {
-        errors.add(
-            '${c.label}: bukan future-ready revision (revisionState=${revState is Map ? revState['name'] : revState}, revisionEffectiveFrom=$effectiveFrom)');
-        continue;
-      }
-      return del(Cfg.userById(c.id), opts);
-    }
-    throw ApiError(
-      'Backend tidak mengizinkan penghapusan baris ini. '
-      'UserPersister.deleteUsers() hanya menerima revisi berstatus Ready yang '
-      'revisionEffectiveFrom-nya masih kosong - master selalu gagal. '
-      'Hapus manual di database. Detail: ${errors.join(' | ')}',
-      status: 500,
-      body: errors,
-    );
-  }
+  Future<ApiResponse> deleteAkun(String id) => _delete(Cfg.akunById(id));
+  Future<ApiResponse> deleteKategori(String id) =>
+      _delete('${Cfg.categoryBase}/${Uri.encodeComponent(id)}');
+  Future<ApiResponse> deleteTransaksi(String id) =>
+      _delete('${Cfg.transaksiBase}/${Uri.encodeComponent(id)}');
+  Future<ApiResponse> deleteUser(String id) => _delete(Cfg.userById(id));
 
   /// Public agent metadata never contains provider credentials.
   Future<ApiResponse> aiConfig() async {

@@ -21,7 +21,10 @@ class NoFiles extends PathProviderPlatform {
 }
 
 Future<void> allowAgent(
-    {bool ai = true, bool writes = true, bool logging = false}) async {
+    {bool ai = true,
+    bool writes = true,
+    bool logging = false,
+    String? users}) async {
   PathProviderPlatform.instance = NoFiles();
   httpClient = MockClient((request) async => http.Response(
       jsonEncode([
@@ -32,11 +35,15 @@ Future<void> allowAgent(
                 for (final name in [
                   if (ai) 'AI Chatbot',
                   if (writes) ...['AkunKeuangan', 'Category', 'Transaction'],
-                  if (logging) 'API Logging'
+                  if (logging) 'API Logging',
+                  if (users != null) 'UserAccount'
                 ])
                   {
                     'function': {'functionName': name},
-                    'accessLevel': {'accessLevelName': 'Initiate'}
+                    'accessLevel': {
+                      'accessLevelName':
+                          name == 'UserAccount' ? users : 'Initiate'
+                    }
                   }
               ]
             }

@@ -98,6 +98,22 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
     return row;
   }
 
+  Future<void> _delete(Map<String, dynamic> row) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await confirmDelete(context,
+        title: 'Hapus transaksi?',
+        message: 'Transaksi “${row['name'] ?? '-'}” senilai '
+            '${fmtMoney(row['nominal'])} akan dihapus dan saldo kantong '
+            'disesuaikan.',
+        inUse: 'Transaksi ini sedang dipakai data lain.',
+        delete: () => api.deleteTransaksi('${row['id']}'));
+    if (!deleted) return;
+    AppStore.instance.invalidateData('${_gate.account?['id']}');
+    messenger
+        .showSnackBar(const SnackBar(content: Text('Transaksi dihapus.')));
+    if (mounted) await _list.reload();
+  }
+
   Future<void> _openForm({Map<String, dynamic>? row}) async {
     final account = _gate.account;
     if (account == null || _opening) return;
@@ -157,6 +173,15 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                   RawJsonSection(value: fresh)
                 ])),
                 actions: [
+                  if (AccessStore.instance.can('transaksi', 'initiate'))
+                    TextButton(
+                        style: TextButton.styleFrom(
+                            foregroundColor: Theme.of(context).colorScheme.error),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _delete(fresh);
+                        },
+                        child: const Text('Hapus')),
                   if (AccessStore.instance.can('transaksi', 'initiate'))
                     TextButton(
                         onPressed: () {

@@ -277,6 +277,23 @@ class _AccountScreenState extends State<AccountScreen> {
                 ]));
   }
 
+  Future<void> _delete(Map<String, dynamic> row) async {
+    final id = '${row['id']}';
+    final deleted = await confirmDelete(context,
+        title: 'Hapus kantong?',
+        message: 'Kantong “${row['name'] ?? 'tanpa nama'}” akan dihapus.',
+        inUse: 'Kantong masih berisi kategori atau transaksi. '
+            'Hapus semua isinya dulu.',
+        delete: () => api.deleteAkun(id));
+    if (!deleted) return;
+    if (toNum(id)?.toInt() == AppStore.instance.activeAccountId) {
+      AppStore.instance.setActiveAccount(null);
+    }
+    AppStore.instance.invalidateData(id);
+    _snack('Kantong dihapus.');
+    if (mounted) await _reload();
+  }
+
   void _snack(String message, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -407,7 +424,8 @@ class _AccountScreenState extends State<AccountScreen> {
                                   'Kantong aktif: ${rows[i]['name'] ?? 'Kantong'}');
                             }
                           },
-                          onEdit: () => _openEdit(rows[i]))))
+                          onEdit: () => _openEdit(rows[i]),
+                          onDelete: () => _delete(rows[i]))))
             ]));
   }
 }
@@ -418,6 +436,7 @@ class _WalletCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onUse;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   const _WalletCard({
     required this.account,
@@ -425,6 +444,7 @@ class _WalletCard extends StatelessWidget {
     required this.onTap,
     required this.onUse,
     required this.onEdit,
+    required this.onDelete,
   });
 
   @override
@@ -503,12 +523,19 @@ class _WalletCard extends StatelessWidget {
             onSelected: (v) {
               if (v == 'use') onUse();
               if (v == 'edit') onEdit();
+              if (v == 'delete') onDelete();
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
                   value: 'use', child: Text('Pakai kantong ini')),
-              if (AccessStore.instance.can('akun', 'initiate'))
+              if (AccessStore.instance.can('akun', 'initiate')) ...[
                 const PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Hapus',
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error))),
+              ],
             ],
           ),
         ]),

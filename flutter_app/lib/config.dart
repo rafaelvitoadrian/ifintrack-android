@@ -61,18 +61,10 @@ const Map<String, String> kNotes = {
   'akunCreateNote':
       'Nomor rekening dibuat server dari accountType. Saldo dipaksa 0 dan pemilik diambil '
           'dari user yang sedang login, jadi keduanya tidak bisa diisi. Butuh ~60 detik.',
-  'akunCreateBroken':
-      'PENTING pada deployment ini: POST /api/v1/akunkeuangan membalas 200 tetapi baris '
-          'yang tersimpan punya identActivationType 0 dan idUser kosong. Akibatnya kantong '
-          'tidak muncul di daftar dan GET by-id membalas HTTP 500. Tidak ada endpoint DELETE '
-          'untuk akun, jadi baris seperti itu tidak bisa dibersihkan lewat API. Perbaikan '
-          'harus di sisi backend.',
   'akunUpdateNote':
       'Nomor rekening dan saldo dipertahankan saat informasi kantong diperbarui.',
   'userUpdateBreaksPassword':
       'Perubahan ini dapat membuat pengguna gagal masuk dengan kata sandi lama. Pastikan akses dapat dipulihkan sebelum menyimpan.',
-  'userDeleteNote':
-      'Hanya revisi yang siap dan belum memiliki tanggal berlaku yang dapat dihapus.',
   'categoryImmutables':
       'Tanggal pembuatan kategori tetap mengikuti pencatatan awal.',
   'transaksiImmutables':

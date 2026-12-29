@@ -1168,3 +1168,48 @@ class InfoTile extends StatelessWidget {
     );
   }
 }
+
+/// Konfirmasi lalu hapus. Mengembalikan true bila server sudah menghapus;
+/// penolakan dijelaskan, dengan [inUse] sebagai alasan untuk HTTP 409.
+Future<bool> confirmDelete(BuildContext context,
+    {required String title,
+    required String message,
+    required String inUse,
+    required Future<void> Function() delete}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+              title: Text(title),
+              content: Text(message),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Batal')),
+                FilledButton(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Hapus'))
+              ]));
+  if (ok != true) return false;
+  try {
+    await delete();
+    return true;
+  } on Object catch (e) {
+    final reason = switch (e is ApiError ? e.status : 0) {
+      409 => inUse,
+      404 => 'Data ini sudah tidak ada. Muat ulang daftar.',
+      405 => 'Server ini belum mendukung penghapusan.',
+      403 || 406 => 'Akun Anda tidak memiliki izin untuk menghapus data ini.',
+      _ => safeErrorText(e),
+    };
+    messenger.clearSnackBars();
+    messenger.showSnackBar(SnackBar(
+        content: Text(reason, style: TextStyle(color: scheme.onError)),
+        backgroundColor: scheme.error));
+    return false;
+  }
+}
