@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:akunkeuangan_mobile/service/access_store.dart';
 import 'package:akunkeuangan_mobile/service/bank_notification_service.dart';
 import 'package:akunkeuangan_mobile/service/http_client.dart';
+import 'package:akunkeuangan_mobile/service/report_source.dart';
 import 'package:akunkeuangan_mobile/service/session_store.dart';
 import 'package:akunkeuangan_mobile/store/app_store.dart';
 import 'package:akunkeuangan_mobile/screens/report_screen.dart';
@@ -202,7 +203,8 @@ void main() {
           }
           await show(
               ReportDetailScreen(
-                  data: ReportDataset(transactions, categories),
+                  source: LocalReportSource(
+                      ReportDataset(transactions, categories)),
                   initialRange: ReportRange(ReportPeriod.month, date),
                   direction: 2,
                   accountName: 'Rekening keluarga',

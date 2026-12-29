@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../service/diagnostics.dart';
 
 import '../config.dart';
@@ -11,8 +12,10 @@ import '../service/api.dart';
 import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/paged_rows.dart';
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
@@ -22,10 +25,10 @@ class UsersScreen extends StatefulWidget {
 }
 
 class _UsersScreenState extends State<UsersScreen> {
-  List<Map<String, dynamic>>? _list;
-  bool _loading = false;
-  Object? _error;
   String _search = '';
+  late final _list =
+      PagedList((page) => api.pageUsers(search: _search, page: page))
+        ..addListener(_changed);
 
   @override
   void initState() {
@@ -33,39 +36,17 @@ class _UsersScreenState extends State<UsersScreen> {
     _reload();
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final list = await api.listUsers();
-      if (!mounted) return;
-      setState(() {
-        _list = list;
-        _loading = false;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
   }
 
-  List<Map<String, dynamic>> get _rows {
-    final q = _search.trim().toLowerCase();
-    final items = _list ?? [];
-    if (q.isEmpty) return items;
-    return items
-        .where((u) => [
-              'name',
-              'email',
-              'username',
-            ].any((k) => '${u[k] ?? ''}'.toLowerCase().contains(q)))
-        .toList();
+  void _changed() {
+    if (mounted) setState(() {});
   }
+
+  Future<void> _reload() => _list.reload();
 
   bool _isCurrentUser(Map<String, dynamic> u) =>
       '${u['email'] ?? ''}'.trim().toLowerCase() ==
@@ -379,96 +360,98 @@ class _UsersScreenState extends State<UsersScreen> {
           decoration: const InputDecoration(
               hintText: 'Cari nama / email / username…',
               prefixIcon: Icon(Icons.search)),
-          onChanged: (v) => setState(() => _search = v),
+          inputFormatters: [LengthLimitingTextInputFormatter(maxSearchLength)],
+          onChanged: (v) {
+            setState(() => _search = v);
+            _list.reloadSoon();
+          },
         ),
-        WithLoading(
-          loading: _loading,
-          error: _error,
-          onRetry: _reload,
-          text: 'Memuat user…',
-          child: _rows.isEmpty
-              ? const EmptyState(text: 'Belum ada user.')
-              : Column(
-                  children: _rows.map((u) {
-                  final self = _isCurrentUser(u);
-                  final name = '${u['name'] ?? u['email'] ?? '(tanpa nama)'}';
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: AppCard(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-                      onTap: () => _openDetail(u),
-                      child: Row(children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: AppColors.chipFor(name).withValues(
-                                alpha: isDarkMode(context) ? 0.24 : 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Center(
+        PagedRows(
+          list: _list,
+          loadingText: 'Memuat user…',
+          noun: 'user',
+          empty: EmptyState(
+              text: _search.trim().isEmpty
+                  ? 'Belum ada user.'
+                  : 'Tidak ada user yang cocok.'),
+          builder: (i) {
+            final u = _list.rows[i];
+            final self = _isCurrentUser(u);
+            final name = '${u['name'] ?? u['email'] ?? '(tanpa nama)'}';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                onTap: () => _openDetail(u),
+                child: Row(children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: AppColors.chipFor(name)
+                          .withValues(alpha: isDarkMode(context) ? 0.24 : 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: Text(
+                        _initials(name),
+                        style: TextStyle(
+                          fontFamily: AppTypography.family,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.chipFor(name),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Flexible(
                             child: Text(
-                              _initials(name),
-                              style: TextStyle(
-                                fontFamily: AppTypography.family,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.chipFor(name),
-                              ),
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w600),
                             ),
                           ),
+                          if (self) ...[
+                            const SizedBox(width: 6),
+                            const ToneBadge('Anda', tone: 'info'),
+                          ],
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${u['email'] ?? 'Belum ada'} · ${u['username'] ?? 'Belum ada'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall,
                         ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                Flexible(
-                                  child: Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                                if (self) ...[
-                                  const SizedBox(width: 6),
-                                  const ToneBadge('Anda', tone: 'info'),
-                                ],
-                              ]),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${u['email'] ?? 'Belum ada'} · ${u['username'] ?? 'Belum ada'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          visualDensity: VisualDensity.compact,
-                          onPressed:
-                              AccessStore.instance.can('users', 'initiate')
-                                  ? () => _openEdit(u)
-                                  : null,
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          visualDensity: VisualDensity.compact,
-                          onPressed:
-                              AccessStore.instance.can('users', 'initiate')
-                                  ? () => _handleDelete(u)
-                                  : null,
-                        ),
-                      ]),
+                      ],
                     ),
-                  );
-                }).toList()),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: AccessStore.instance.can('users', 'initiate')
+                        ? () => _openEdit(u)
+                        : null,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: AccessStore.instance.can('users', 'initiate')
+                        ? () => _handleDelete(u)
+                        : null,
+                  ),
+                ]),
+              ),
+            );
+          },
         ),
       ]),
     );

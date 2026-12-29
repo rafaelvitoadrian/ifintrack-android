@@ -52,6 +52,12 @@ class ReportRange {
     };
   }
 
+  /// Bulan pertama rentang; rata-rata pembanding memakai 3 bulan sebelumnya.
+  DateTime get averageMonth {
+    final first = start ?? DateTime.now();
+    return DateTime(first.year, first.month);
+  }
+
   bool contains(DateTime? date) {
     if (period == ReportPeriod.all) return true;
     return date != null && !date.isBefore(start!) && date.isBefore(end!);
@@ -100,6 +106,9 @@ int calendarDays(DateTime start, DateTime end) =>
         .difference(DateTime.utc(start.year, start.month, start.day))
         .inDays;
 
+/// Awalan kunci kelompok transaksi tanpa kategori, diikuti arahnya.
+const uncategorizedKey = 'uncategorized:';
+
 class ReportEntry {
   final Map<String, dynamic> source;
   final DateTime? date;
@@ -116,10 +125,8 @@ class ReportCategory {
   final String key;
   final String name;
   final int direction;
-  final List<ReportEntry> entries;
   final num amount;
-  const ReportCategory(
-      this.key, this.name, this.direction, this.entries, this.amount);
+  const ReportCategory(this.key, this.name, this.direction, this.amount);
 }
 
 class ReportBucket {
@@ -180,7 +187,7 @@ class ReportDataset {
       final validCategory = categoryType == 1 || categoryType == 2;
       final direction = (validCategory ? categoryType! : type!).toInt();
       final key =
-          id != null && '$id' != '0' ? '$id' : 'uncategorized:$direction';
+          id != null && '$id' != '0' ? '$id' : '$uncategorizedKey$direction';
       final name = '${category?['category_name'] ?? ''}'.trim();
       entries.add(ReportEntry(
           row,
@@ -234,7 +241,6 @@ class ReportDataset {
             group.first.categoryKey,
             group.first.categoryName,
             group.first.direction,
-            group,
             group.fold<num>(0, (sum, e) => sum + e.amount)))
         .toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
@@ -284,15 +290,18 @@ class ReportDataset {
         }
       }
     }
-    return ReportSummary(selected, categoryRows, buckets, income, expense,
-        mismatches, undated, days, invalidRows);
+    return ReportSummary(selected.length, categoryRows, buckets, income,
+        expense, mismatches, undated, days, invalidRows, {
+      for (final type in [1, 2])
+        type: previousThreeMonthAverage(range, type, categoryKey: categoryKey)
+    });
   }
 
-  /// Three complete calendar months preceding the selected month, including
+  /// Three complete calendar months preceding the selected range, including
   /// zero-activity months. Independent of current-period filtering.
   num previousThreeMonthAverage(ReportRange range, int direction,
       {String? categoryKey}) {
-    final end = DateTime(range.anchor.year, range.anchor.month);
+    final end = range.averageMonth;
     final start = DateTime(end.year, end.month - 3);
     return entries
             .where((e) =>
@@ -307,7 +316,7 @@ class ReportDataset {
 }
 
 class ReportSummary {
-  final List<ReportEntry> entries;
+  final int count;
   final List<ReportCategory> categories;
   final List<ReportBucket> buckets;
   final num income;
@@ -316,8 +325,11 @@ class ReportSummary {
   final int undated;
   final int calendarDayCount;
   final int invalidRows;
+
+  /// Rata-rata bulanan 3 bulan sebelum rentang, per arah (1 masuk, 2 keluar).
+  final Map<int, num> previousAverage;
   const ReportSummary(
-      this.entries,
+      this.count,
       this.categories,
       this.buckets,
       this.income,
@@ -325,7 +337,62 @@ class ReportSummary {
       this.mismatches,
       this.undated,
       this.calendarDayCount,
-      this.invalidRows);
+      this.invalidRows,
+      this.previousAverage);
+
+  /// Isi `data` dari endpoint laporan; aturannya sama dengan [ReportDataset].
+  factory ReportSummary.fromJson(Map<String, dynamic> data) {
+    num amount(Object? value) => toNum(value) ?? 0;
+    int count(String key) => amount(data[key]).toInt();
+    List<Map> rows(String key) =>
+        (data[key] as List? ?? []).whereType<Map>().toList();
+    final average = data['previous_three_month_average'] as Map? ?? const {};
+    return ReportSummary(
+        count('count'),
+        [
+          for (final row in rows('categories'))
+            ReportCategory(
+                row['category_id'] == null
+                    ? '$uncategorizedKey${row['category_type']}'
+                    : '${row['category_id']}',
+                '${row['category_name'] ?? ''}'.trim().isEmpty
+                    ? 'Tanpa kategori'
+                    : '${row['category_name']}'.trim(),
+                amount(row['category_type']).toInt(),
+                amount(row['amount'])),
+        ],
+        [
+          for (final row in rows('buckets'))
+            if (parseDate(row['date']) case final date?)
+              ReportBucket(
+                  date,
+                  switch (data['interval']) {
+                    'day' => '${date.day}/${date.month}',
+                    'year' => '${date.year}',
+                    _ => fmtDate(date.toIso8601String()).substring(3),
+                  })
+                ..income = amount(row['income'])
+                ..expense = amount(row['expense']),
+        ],
+        amount(data['income']),
+        amount(data['expense']),
+        count('mismatched'),
+        count('undated'),
+        count('days'),
+        count('invalid'),
+        {1: amount(average['income']), 2: amount(average['expense'])});
+  }
+  ReportSummary withAverage(int direction, num average) => ReportSummary(
+      count,
+      categories,
+      buckets,
+      income,
+      expense,
+      mismatches,
+      undated,
+      calendarDayCount,
+      invalidRows,
+      {...previousAverage, direction: average});
   num get net => income - expense;
   num total(int direction) => direction == 1 ? income : expense;
   num dailyAverage(int direction) =>

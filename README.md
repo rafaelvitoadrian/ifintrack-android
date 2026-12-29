@@ -16,7 +16,7 @@ Folder `app/` di root menyimpan wrapper WebView terdahulu. Petunjuk di bawah mer
 
 Aplikasi Android native (Java) yang membungkus UI resmi `akunkeuangan-web-gui`
 dengan Android WebView. Dengan memakai UI yang sama, endpoint, payload, login,
-header khusus Daily Schedule, dan fitur bisnis tidak diduplikasi atau berubah
+dan fitur bisnis tidak diduplikasi atau berubah
 perilakunya. Browser Android berbicara ke server UI; `serve.js` meneruskan API
 ke backend seperti pada web.
 
@@ -45,7 +45,7 @@ gradle --no-daemon assembleDebug
 1. Jalankan `serve.js` pada server yang dapat diakses ponsel.
 2. Buka aplikasi dan masukkan alamat server UI, misalnya
    `http://192.168.100.10:3000` (ganti dengan IP LAN komputer yang sebenarnya).
-3. Masuk seperti pada web. Host API akun dan Daily Schedule diatur dari UI web.
+3. Masuk seperti pada web. Host API akun diatur dari UI web.
 
 Alamat UI disimpan di preferensi privat aplikasi. Token dan data login disimpan
 oleh UI yang sama di WebView storage, bukan hard-coded ke APK. Tombol toolbar
@@ -54,14 +54,12 @@ untuk upload; unduhan diserahkan ke Download Manager.
 
 ## Fitur web yang tersedia di dalam aplikasi
 
-Dashboard, report, akun keuangan, kategori, transaksi, integrasi, Daily
-Schedule (termasuk Trigger/Force run/Repeat dengan konfirmasi UI), audit trail,
+Dashboard, report, akun keuangan, kategori, transaksi, integrasi,
 upload file, manajemen user, dokumentasi API, pengaturan sesi/host/tema,
 log request, dan AI sesuai konfigurasi gateway AI server.
 
-Daily Schedule tetap memakai server, header user/roles/filter dan satu
-`_business_service` yang sama dengan web. Aksi tulis Daily Schedule memerlukan
-konfirmasi di UI; jangan menguji aksi terhadap server produksi tanpa otorisasi.
+Daily Schedule dan Audit Trail tidak tersedia di aplikasi Android; audit trail
+dibaca administrator lewat API backend.
 
 ## Jaringan dan keamanan
 

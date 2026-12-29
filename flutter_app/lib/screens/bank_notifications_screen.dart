@@ -352,7 +352,7 @@ class _BankNotificationEditorState extends State<BankNotificationEditor> {
       _error = null;
     });
     try {
-      final accounts = await AppStore.instance.load();
+      final accounts = await AppStore.instance.loadAll();
       final categories = _accountId.isEmpty
           ? <Map<String, dynamic>>[]
           : await AppStore.instance.loadKategori(_accountId);

@@ -21,23 +21,19 @@ import java.util.Map;
 /** Native REST client. Endpoint paths and payload contracts mirror the web UI. */
 final class ApiClient {
     static final String DEFAULT_API = "http://192.168.100.210:9090";
-    static final String DEFAULT_DAILY = "http://192.168.100.210:9091";
     static final String DEFAULT_AI = "";
     static final int READ_TIMEOUT = 30_000;
     static final int WRITE_TIMEOUT = 240_000;
 
     final String apiHost;
-    final String dailyHost;
     final String token;
     final String identity;
     final boolean loginV2;
     final String aiServer;
     final List<LogEntry> logs = new ArrayList<>();
-    private UserHeaders dailyUserHeaders;
 
-    ApiClient(String apiHost, String dailyHost, String token, String identity, boolean loginV2, String aiServer) {
+    ApiClient(String apiHost, String token, String identity, boolean loginV2, String aiServer) {
         this.apiHost = trimHost(apiHost, DEFAULT_API);
-        this.dailyHost = trimHost(dailyHost, DEFAULT_DAILY);
         this.token = token == null ? "" : token;
         this.identity = identity == null ? "" : identity.trim();
         this.loginV2 = loginV2;
@@ -146,10 +142,6 @@ final class ApiClient {
     JSONObject replayIntegration() throws IOException, JSONException {
         return json(request(apiHost, "GET", "/api/v1/integration", null, null, null, true, null, WRITE_TIMEOUT));
     }
-    Object auditEntries(String eventId) throws IOException, JSONException {
-        return jsonOrArray(request(apiHost, "GET", "/event/evententries", query("eventId", eventId), null, null, true, null, READ_TIMEOUT));
-    }
-
     Response upload(File file, String folder, String participant, String role) throws IOException {
         return upload(file, file.getName(), folder, participant, role);
     }
@@ -161,54 +153,10 @@ final class ApiClient {
         return multipart(apiHost, "/fileupload/" + encode(folder == null || folder.trim().isEmpty() ? "dashboard" : folder.trim()), file, filename, boundary, headers);
     }
 
-    Response dailyPing() throws IOException { return dailyRequest("GET", "/dailyschedule/ping", null, null, null, 6_000); }
-    JSONArray businessServices() throws IOException, JSONException { return rows(jsonOrArray(dailyRequest("GET", "/dailyschedule/business-services", null, null, null, READ_TIMEOUT))); }
-    JSONArray eventActions() throws IOException, JSONException { return rows(jsonOrArray(dailyRequest("GET", "/dailyschedule/daily-schedule-event-actions", null, null, null, READ_TIMEOUT))); }
-    JSONArray scheduledEvents(String day, List<String> statuses, String businessService, int maxItems) throws IOException, JSONException {
-        Map<String, String> q = new LinkedHashMap<>(); q.put("_batch", "5"); q.put("_maxItems", String.valueOf(maxItems));
-        if (day != null && !day.isEmpty()) q.put("_scheduleday", day.replace("-", ""));
-        if (statuses != null && !statuses.isEmpty()) q.put("Istatus", String.join(",", statuses));
-        q.put("_business_service", businessService == null || businessService.isEmpty() ? "1" : businessService);
-        Response response = dailyRequest("GET", "/dailyschedule/event/scheduled", q, null, null, READ_TIMEOUT);
-        return parseColumnar(response.body);
-    }
-    JSONObject scheduledEvent(long id) throws IOException, JSONException { return json(dailyRequest("GET", "/dailyschedule/scheduledEvent/" + id, null, null, null, READ_TIMEOUT)); }
-    Response actionDaily(String path, JSONObject payload) throws IOException, JSONException {
-        return dailyRequest("POST", path, null, payload, null, WRITE_TIMEOUT);
-    }
-
     JSONObject aiConfig() throws IOException, JSONException { return json(request(aiServer, "GET", "/__akun/ai/config", null, null, null, false, null, READ_TIMEOUT)); }
     JSONObject askAi(String question, JSONArray history) throws IOException, JSONException {
         JSONObject body = new JSONObject(); body.put("target", apiHost); body.put("token", token); body.put("question", question); body.put("history", history);
         return json(request(aiServer, "POST", "/__akun/ai/chat", null, body, null, false, null, WRITE_TIMEOUT));
-    }
-
-    private Response dailyRequest(String method, String path, Map<String, String> query, JSONObject body, Map<String, String> extra, int timeout) throws IOException {
-        UserHeaders identityHeaders = dailyHeaders();
-        Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("user", identityHeaders.username);
-        headers.put("roles", "ADMIN:USER");
-        headers.put("filter", "Participant:AKN/" + identityHeaders.username + ",EffectiveUserIdent:" + identityHeaders.id +
-                ",EffectiveUserAccountIdent:" + identityHeaders.id + ",EffectivePermissionProfileIdent:" + identityHeaders.id + ",IsAdmin:false");
-        if (extra != null) headers.putAll(extra);
-        return request(dailyHost, method, path, query, body, null, false, headers, timeout);
-    }
-
-    private synchronized UserHeaders dailyHeaders() throws IOException {
-        if (dailyUserHeaders != null) return dailyUserHeaders;
-        JSONArray list;
-        try { list = users(); } catch (JSONException e) { throw new IOException("Respons user tidak valid untuk header Daily Schedule.", e); }
-        for (int i = 0; i < list.length(); i++) {
-            JSONObject user = list.optJSONObject(i);
-            if (user != null && identity.equalsIgnoreCase(user.optString("email", "").trim())) {
-                String username = user.optString("username", "").trim().toUpperCase(java.util.Locale.ROOT);
-                String id = user.optString("id", "").trim();
-                if (username.isEmpty() || id.isEmpty()) throw new IOException("Record user login tidak memiliki username atau id.");
-                dailyUserHeaders = new UserHeaders(username, id);
-                return dailyUserHeaders;
-            }
-        }
-        throw new IOException("User login tidak ditemukan di GET /api/v2/user; header Daily Schedule tidak dibuat.");
     }
 
     private Response multipart(String host, String path, File file, String filename, String boundary, Map<String, String> customHeaders) throws IOException {
@@ -306,56 +254,8 @@ final class ApiClient {
         if (body.isEmpty()) return new JSONObject();
         return new JSONObject(body);
     }
-    static Object jsonOrArray(Response response) throws JSONException {
-        String body = response == null || response.body == null ? "" : response.body.trim();
-        if (body.isEmpty()) return new JSONArray();
-        if (body.startsWith("[")) return new JSONArray(body);
-        if (body.startsWith("{")) return new JSONObject(body);
-        return body;
-    }
     static JSONArray arrayField(JSONObject object, String key) {
         JSONArray array = object.optJSONArray(key); return array == null ? new JSONArray() : array;
-    }
-    static JSONArray rows(Object data) {
-        if (data instanceof JSONArray) return (JSONArray) data;
-        if (data instanceof JSONObject) {
-            JSONObject object = (JSONObject) data;
-            for (String key : new String[]{"data", "rows", "records", "content", "items", "result"}) {
-                JSONArray found = object.optJSONArray(key); if (found != null) return found;
-            }
-            JSONArray single = new JSONArray(); single.put(object); return single;
-        }
-        return new JSONArray();
-    }
-    static JSONArray parseColumnar(String text) throws JSONException {
-        JSONArray result = new JSONArray();
-        if (text == null || text.trim().isEmpty()) return result;
-        String[] lines = text.split("\\r?\\n");
-        if (lines.length < 2) return result;
-        String[] descriptors = lines[0].split("\\t", -1);
-        List<String> names = new ArrayList<>(); List<Integer> types = new ArrayList<>();
-        for (String descriptor : descriptors) {
-            int start = descriptor.indexOf("Name="); int type = descriptor.indexOf(";Type=");
-            if (start < 0 || type < 0) { names.add(descriptor); types.add(1); continue; }
-            names.add(descriptor.substring(start + 5, type));
-            int end = descriptor.indexOf(';', type + 6);
-            String number = end < 0 ? descriptor.substring(type + 6) : descriptor.substring(type + 6, end);
-            int colType = 1; try { colType = Integer.parseInt(number); } catch (Exception ignored) { }
-            types.add(colType);
-        }
-        for (int line = 1; line < lines.length; line++) {
-            if (lines[line].isEmpty()) continue;
-            String[] values = lines[line].split("\\t", -1);
-            JSONObject row = new JSONObject();
-            for (int col = 0; col < names.size(); col++) {
-                String value = col < values.length ? values[col] : "";
-                Object parsed = value;
-                if (!value.isEmpty() && types.get(col) == 4) try { parsed = Long.parseLong(value); } catch (Exception ignored) { }
-                row.put(names.get(col), parsed);
-            }
-            result.put(row);
-        }
-        return result;
     }
 
     static JSONObject lifecycleCreate(int activation) throws JSONException {
@@ -393,5 +293,4 @@ final class ApiClient {
     static final class Response { final int status; final String body; final String contentType; Response(int status, String body, String type) { this.status = status; this.body = body == null ? "" : body; this.contentType = type; } }
     static final class LogEntry { final String method; final String path; final int status; final String body; LogEntry(String method, String path, int status, String body) { this.method = method; this.path = path; this.status = status; this.body = body; } }
     static final class ApiException extends IOException { final int status; final String body; ApiException(String message, int status, String body) { super(message); this.status = status; this.body = body; } }
-    private static final class UserHeaders { final String username; final String id; UserHeaders(String username, String id) { this.username = username; this.id = id; } }
 }

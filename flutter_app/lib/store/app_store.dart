@@ -7,8 +7,10 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:flutter/foundation.dart';
 
 import '../service/api.dart';
+import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../util/columnar.dart' show toNum;
+import '../util/list_page.dart';
 import '../util/request_cache.dart';
 
 const accountCacheMs = 60 * 1000;
@@ -17,7 +19,13 @@ class AppStore extends ChangeNotifier {
   static final AppStore instance = AppStore._();
   AppStore._();
 
+  /// Halaman pertama daftar kantong; [accountsTotal] menghitung semuanya.
   List<Map<String, dynamic>> _accounts = [];
+  int _accountsTotal = 0;
+  num? _totalBalance;
+
+  /// Kantong aktif yang berada di luar halaman pertama.
+  Map<String, dynamic>? _selected;
   int _accountsAt = 0;
   Object? _accountsError;
   int? _activeAccountId;
@@ -40,6 +48,9 @@ class AppStore extends ChangeNotifier {
   void _resetMemory() {
     _generation++;
     _accounts = [];
+    _accountsTotal = 0;
+    _totalBalance = null;
+    _selected = null;
     _accountsAt = 0;
     _activeAccountId = null;
     _accountsError = null;
@@ -49,6 +60,10 @@ class AppStore extends ChangeNotifier {
   }
 
   List<Map<String, dynamic>> get accounts => _accounts;
+  int get accountsTotal => _accountsTotal;
+
+  /// Total saldo semua kantong; null bila server tidak dapat menjumlahkannya.
+  num? get totalBalance => _totalBalance;
   Object? get accountsError => _accountsError;
   int? get activeAccountId => _activeAccountId;
   bool get pickerOpen => _pickerOpen;
@@ -56,7 +71,7 @@ class AppStore extends ChangeNotifier {
   Map<String, dynamic>? get activeAccount {
     final id = _activeAccountId;
     if (id == null) return null;
-    for (final a in _accounts) {
+    for (final a in [..._accounts, if (_selected != null) _selected!]) {
       if (toNum(a['id']) == id) return a;
     }
     return null;
@@ -71,23 +86,10 @@ class AppStore extends ChangeNotifier {
     return _accounts;
   }
 
-  void setAccounts(List<Map<String, dynamic>> list) {
-    _accounts = list;
-    _accountsAt = DateTime.now().millisecondsSinceEpoch;
-    _accountsError = null;
-    notifyListeners();
-  }
-
-  /// Tambahkan/ganti satu akun di cache (dipakai saat kantong diambil
-  /// langsung lewat GET by-id ketika endpoint daftar sedang bermasalah).
-  void addAccount(Map<String, dynamic> account) {
-    final id = toNum(account['id']);
-    final next = [
-      for (final a in _accounts)
-        if (toNum(a['id']) != id) a,
-      account,
-    ];
-    _accounts = next;
+  void _setAccounts(ListPage page) {
+    _accounts = page.rows;
+    _accountsTotal = page.total;
+    _totalBalance = toNum(page.summary['saldo']);
     _accountsAt = DateTime.now().millisecondsSinceEpoch;
     _accountsError = null;
     notifyListeners();
@@ -101,16 +103,12 @@ class AppStore extends ChangeNotifier {
 
   final _trx = RequestCache<List<Map<String, dynamic>>>();
   final _cat = RequestCache<List<Map<String, dynamic>>>();
-  List<Map<String, dynamic>>? cachedTransaksi(String id) {
-    _ensureScope();
-    return _trx.peek(id);
-  }
-
   List<Map<String, dynamic>>? cachedKategori(String id) {
     _ensureScope();
     return _cat.peek(id);
   }
 
+  /// Semua transaksi; hanya untuk laporan pada server tanpa endpoint laporan.
   Future<List<Map<String, dynamic>>> loadTransaksi(String id,
       {bool force = false}) {
     _ensureScope();
@@ -123,18 +121,29 @@ class AppStore extends ChangeNotifier {
     return _cat.load(id, () => api.listKategori(id), force: force);
   }
 
+  /// Siapkan kategori untuk formulir transaksi tanpa menahan layar.
+  void prefetchKategori(String id) {
+    loadKategori(id).then((_) {}, onError: (_) {});
+  }
+
+  /// Saldo dihitung server dari transaksi, jadi daftar kantong ikut basi.
   void invalidateData(String id) {
     _trx.invalidate(id);
     _cat.invalidate(id);
     dataRevision++;
+    _expireAccounts();
+  }
+
+  void _expireAccounts() {
+    _generation++;
+    _accountsAt = 0;
+    _pendingAccounts = null;
   }
 
   /// Refresh data while keeping the user's explicit account selection.
   void refresh({bool notify = false}) {
     dataRevision++;
-    _generation++;
-    _accountsAt = 0;
-    _pendingAccounts = null;
+    _expireAccounts();
     _trx.clear();
     _cat.clear();
     if (notify) notifyListeners();
@@ -153,6 +162,7 @@ class AppStore extends ChangeNotifier {
         final decoded = jsonDecode(snapshot);
         if (decoded is Map) {
           _accounts = [Map<String, dynamic>.from(decoded)];
+          _accountsTotal = 1;
           _accountsAt = DateTime.now().millisecondsSinceEpoch;
         }
       } catch (_) {/* snapshot rusak -> abaikan */}
@@ -178,8 +188,10 @@ class AppStore extends ChangeNotifier {
         .write('akun.active.json', jsonEncode(account));
   }
 
-  void setActiveAccount(int? id) {
+  /// [account] disertakan bila kantong dipilih dari hasil pencarian.
+  void setActiveAccount(int? id, {Map<String, dynamic>? account}) {
     _activeAccountId = id;
+    if (account != null) _selected = account;
     _persistActive();
     notifyListeners();
   }
@@ -199,9 +211,9 @@ class AppStore extends ChangeNotifier {
     if (_pendingAccounts != null) return _pendingAccounts!;
     final generation = _generation;
     late final Future<List<Map<String, dynamic>>> task;
-    task = api.listAkun().then((list) {
-      if (generation == _generation) setAccounts(list);
-      return list;
+    task = api.pageAkun().then((page) {
+      if (generation == _generation) _setAccounts(page);
+      return page.rows;
     }).catchError((Object error) {
       if (generation != _generation) throw error;
       _accountsError = error;
@@ -215,6 +227,27 @@ class AppStore extends ChangeNotifier {
     return task;
   }
 
+  /// Seluruh kantong, untuk pilihan yang tidak memakai pencarian.
+  Future<List<Map<String, dynamic>>> loadAll() async {
+    final list = await load();
+    return list.length < _accountsTotal ? api.listAkun() : list;
+  }
+
+  /// Baca ulang kantong aktif di luar halaman pertama; null bila sudah tidak ada.
+  Future<Map<String, dynamic>?> _loadSelected(int id) async {
+    final generation = _generation;
+    try {
+      final account = await api.getAkun('$id');
+      if (generation == _generation) _selected = account;
+      return account;
+    } on ApiError catch (e) {
+      if (e.status >= 400 && e.status < 500) return null;
+      final known = _selected;
+      if (known != null && toNum(known['id']) == id) return known;
+      rethrow;
+    }
+  }
+
   /// Akun pertama tidak diaktifkan otomatis; gate menunggu pilihan pengguna.
   Future<GateState> evaluateGate() async {
     List<Map<String, dynamic>> list;
@@ -226,20 +259,24 @@ class AppStore extends ChangeNotifier {
           status: GateStatus.gate, stale: false, listLength: 0, error: err);
     }
     if (list.isEmpty) return const GateState(status: GateStatus.noAccounts);
-    final valid = _activeAccountId != null &&
-        list.any((a) => toNum(a['id']) == _activeAccountId);
-    if (!valid) {
-      return GateState(
-          status: GateStatus.gate,
-          stale: _activeAccountId != null,
-          listLength: list.length);
-    }
+    final id = _activeAccountId;
     Map<String, dynamic>? match;
     for (final a in list) {
-      if (toNum(a['id']) == _activeAccountId) {
-        match = a;
-        break;
+      if (id != null && toNum(a['id']) == id) match = a;
+    }
+    if (match == null && id != null && list.length < _accountsTotal) {
+      try {
+        match = await _loadSelected(id);
+      } on Object catch (err) {
+        return GateState(
+            status: GateStatus.gate, listLength: _accountsTotal, error: err);
       }
+    }
+    if (match == null) {
+      return GateState(
+          status: GateStatus.gate,
+          stale: id != null,
+          listLength: _accountsTotal);
     }
     return GateState(status: GateStatus.ready, account: match);
   }

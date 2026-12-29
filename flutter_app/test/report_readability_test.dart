@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:akunkeuangan_mobile/screens/report_view.dart';
 import 'package:akunkeuangan_mobile/theme.dart';
+import 'package:akunkeuangan_mobile/service/report_source.dart';
 import 'package:akunkeuangan_mobile/util/report_model.dart';
 import 'package:akunkeuangan_mobile/widgets/brand.dart';
 
@@ -65,7 +66,7 @@ void main() {
                 child: child!),
             home: ReportDetailScreen(
                 key: UniqueKey(),
-                data: data,
+                source: LocalReportSource(data),
                 initialRange: ReportRange(ReportPeriod.year, DateTime(2025)),
                 direction: 1,
                 accountName: 'CashFlowNew'),

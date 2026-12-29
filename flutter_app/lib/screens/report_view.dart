@@ -1,13 +1,18 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../service/report_source.dart';
 import '../store/app_store.dart';
 import '../theme.dart';
+import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../util/report_model.dart';
+import '../util/transaction_filters.dart' show transactionDate;
 import '../widgets/account_picker.dart';
 import '../widgets/brand.dart';
 import '../widgets/category_selector.dart';
 import '../widgets/common.dart';
+import '../widgets/paged_rows.dart';
 import '../widgets/report_charts.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -18,11 +23,12 @@ class ReportScreen extends StatefulWidget {
 
 class _ReportScreenState extends State<ReportScreen> {
   GateState _gate = const GateState(status: GateStatus.loading);
-  ReportDataset? _data;
+  ReportSource? _source;
   Object? _error;
   bool _loading = false;
   ReportRange _range = ReportRange(ReportPeriod.month, DateTime.now());
   ReportSummary? _summary;
+  int _generation = 0;
   @override
   void initState() {
     super.initState();
@@ -30,42 +36,41 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _load({bool force = false}) async {
+    if (force) AppStore.instance.refresh();
+    final generation = ++_generation;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final gate = await AppStore.instance.evaluateGate();
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _gate = gate);
       if (gate.status != GateStatus.ready) return;
-      final id = '${gate.account!['id']}';
-      final result = await Future.wait([
-        AppStore.instance.loadTransaksi(id, force: force),
-        AppStore.instance.loadKategori(id, force: force),
-      ]);
-      if (!mounted) return;
-      final data = ReportDataset(result[0], result[1]);
-      setState(() {
-        _data = data;
-        _summary = data.summarize(_range);
-      });
+      final source = _source = ApiReportSource('${gate.account!['id']}');
+      final summary = await source.summary(_range);
+      if (!mounted || generation != _generation) return;
+      setState(() => _summary = summary);
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && generation == _generation) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation)
+        setState(() => _loading = false);
     }
   }
 
-  void _change(ReportRange range) => setState(() {
-        _range = range;
-        _summary = _data?.summarize(range);
-      });
+  /// Angka periode lama tidak ditampilkan di bawah label periode baru.
+  void _change(ReportRange range) {
+    _range = range;
+    _summary = null;
+    _load();
+  }
+
   void _details(int direction) => Navigator.push(
       context,
       MaterialPageRoute(
           builder: (_) => ReportDetailScreen(
-              data: _data!,
+              source: _source!,
               initialRange: _range,
               direction: direction,
               accountName: '${_gate.account?['name'] ?? 'Kantong'}')));
@@ -152,7 +157,7 @@ class _ReportScreenState extends State<ReportScreen> {
                                   ])),
                       ]),
                       const SizedBox(height: 14),
-                      Text('${m.entries.length} transaksi dalam periode ini',
+                      Text('${m.count} transaksi dalam periode ini',
                           style: const TextStyle(
                               color: Color(0xFFBBDECF), fontSize: 12)),
                     ])),
@@ -367,7 +372,7 @@ class _CategoryOverview extends StatelessWidget {
 }
 
 class ReportDetailScreen extends StatefulWidget {
-  final ReportDataset data;
+  final ReportSource source;
   final ReportRange initialRange;
   final int direction;
   final String accountName;
@@ -375,7 +380,7 @@ class ReportDetailScreen extends StatefulWidget {
   final String? categoryName;
   const ReportDetailScreen(
       {super.key,
-      required this.data,
+      required this.source,
       required this.initialRange,
       required this.direction,
       required this.accountName,
@@ -386,30 +391,62 @@ class ReportDetailScreen extends StatefulWidget {
 }
 
 class _ReportDetailScreenState extends State<ReportDetailScreen> {
-  late ReportRange _range;
-  late ReportSummary _summary;
+  late ReportRange _range = widget.initialRange;
+  ReportSummary? _summary;
+  Object? _error;
+  int _generation = 0;
   bool _trend = false;
   int _shown = 30;
+  late final _rows = PagedList((page) => widget.source.transactions(_range,
+      direction: widget.direction,
+      categoryKey: widget.categoryKey!,
+      page: page))
+    ..addListener(_changed);
   @override
   void initState() {
     super.initState();
-    _range = widget.initialRange;
-    _summarize();
+    _load();
   }
 
-  void _summarize() => _summary = widget.data.summarize(_range,
-      direction: widget.direction, categoryKey: widget.categoryKey);
-  void _change(ReportRange range) => setState(() {
-        _range = range;
-        _shown = 30;
-        _summarize();
-      });
+  @override
+  void dispose() {
+    _rows.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    setState(() {
+      _summary = null;
+      _error = null;
+    });
+    if (widget.categoryKey != null) _rows.reload();
+    try {
+      final summary = await widget.source.summary(_range,
+          direction: widget.direction, categoryKey: widget.categoryKey);
+      if (mounted && generation == _generation)
+        setState(() => _summary = summary);
+    } on Object catch (e) {
+      if (mounted && generation == _generation) setState(() => _error = e);
+    }
+  }
+
+  void _change(ReportRange range) {
+    _range = range;
+    _shown = 30;
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final total = _summary.total(widget.direction);
-    final average = widget.data.previousThreeMonthAverage(
-        _range, widget.direction,
-        categoryKey: widget.categoryKey);
+    final summary = _summary;
+    final total = summary?.total(widget.direction) ?? 0;
+    final average = summary?.previousAverage[widget.direction] ?? 0;
+    final month = _range.averageMonth;
     final color = _reportAmountColor(context, widget.direction);
     return Scaffold(
         appBar: AppBar(
@@ -432,106 +469,123 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               const SizedBox(height: 8),
               ReportPeriodPicker(range: _range, onChanged: _change),
               const SizedBox(height: 16),
-              Wrap(spacing: 24, runSpacing: 12, children: [
-                _Metric(label: 'Total', value: fmtMoney(total), color: color),
-                _Metric(
-                    label: 'Rata-rata per hari',
-                    value: fmtMoney(_summary.dailyAverage(widget.direction)),
-                    color: color),
-              ]),
-              const SizedBox(height: 16),
-              Panel(
-                  title: 'Rata-rata 3 bulan sebelumnya',
-                  subtitle:
-                      'Tiga bulan kalender penuh sebelum bulan ${_range.anchor.month}/${_range.anchor.year}, termasuk bulan tanpa transaksi.',
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(fmtMoney(average),
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 8),
-                        Text(_range.period == ReportPeriod.month && average > 0
-                            ? '${((total - average) / average * 100).abs().toStringAsFixed(1)}% ${total >= average ? 'di atas' : 'di bawah'} rata-rata bulanan sebelumnya'
-                            : 'Pembanding ini berupa rata-rata bulanan; total mengikuti periode yang dipilih.'),
-                      ])),
-              _DataNotes(summary: _summary),
-              Wrap(spacing: 8, children: [
-                ChoiceChip(
-                    label: const Text('Rincian'),
-                    selected: !_trend,
-                    onSelected: (_) => setState(() => _trend = false)),
-                ChoiceChip(
-                    label: const Text('Tren'),
-                    selected: _trend,
-                    onSelected: (_) => setState(() => _trend = true)),
-              ]),
-              const SizedBox(height: 16),
-              if (_trend)
+              if (_error != null)
+                ErrorBlock(error: _error, onRetry: _load)
+              else if (summary == null)
+                const LinearProgressIndicator()
+              else ...[
+                Wrap(spacing: 24, runSpacing: 12, children: [
+                  _Metric(label: 'Total', value: fmtMoney(total), color: color),
+                  _Metric(
+                      label: 'Rata-rata per hari',
+                      value: fmtMoney(summary.dailyAverage(widget.direction)),
+                      color: color),
+                ]),
+                const SizedBox(height: 16),
                 Panel(
-                    title: 'Tren transaksi',
-                    child: ReportTrend(
-                        buckets: _summary.buckets, direction: widget.direction))
-              else if (widget.categoryKey == null) ...[
-                ReportDonut(
-                    categories: _summary.categories,
-                    total: total,
-                    label: 'Rincian kategori'),
-                const SizedBox(height: 12),
-                for (final entry in _summary.categories.take(_shown).indexed)
-                  _ReportCategoryTile(
-                    category: entry.$2,
-                    total: total,
-                    direction: widget.direction,
-                    color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6,
-                        context: context),
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => ReportDetailScreen(
-                                data: widget.data,
-                                initialRange: _range,
-                                direction: widget.direction,
-                                accountName: widget.accountName,
-                                categoryKey: entry.$2.key,
-                                categoryName: entry.$2.name))),
-                  ),
-                if (_summary.categories.length > _shown)
-                  OutlinedButton(
-                      onPressed: () => setState(() => _shown += 30),
-                      child: const Text('Tampilkan 30 kategori lagi')),
-              ] else ...[
-                Text('${_summary.entries.length} transaksi',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text('Terbaru lebih dulu',
-                    style: Theme.of(context).textTheme.bodySmall),
-                for (final item in _summary.entries.take(_shown).indexed) ...[
-                  if (item.$1 == 0 ||
-                      _entryDay(item.$2) !=
-                          _entryDay(_summary.entries[item.$1 - 1]))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 20, bottom: 10),
-                      child: Text(_entryDay(item.$2),
-                          style: Theme.of(context).textTheme.titleSmall),
+                    title: 'Rata-rata 3 bulan sebelumnya',
+                    subtitle:
+                        'Tiga bulan kalender penuh sebelum bulan ${month.month}/${month.year}, termasuk bulan tanpa transaksi.',
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(fmtMoney(average),
+                              style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 8),
+                          Text(_range.period == ReportPeriod.month &&
+                                  average > 0
+                              ? '${((total - average) / average * 100).abs().toStringAsFixed(1)}% ${total >= average ? 'di atas' : 'di bawah'} rata-rata bulanan sebelumnya'
+                              : 'Pembanding ini berupa rata-rata bulanan; total mengikuti periode yang dipilih.'),
+                        ])),
+                _DataNotes(summary: summary),
+                Wrap(spacing: 8, children: [
+                  ChoiceChip(
+                      label: const Text('Rincian'),
+                      selected: !_trend,
+                      onSelected: (_) => setState(() => _trend = false)),
+                  ChoiceChip(
+                      label: const Text('Tren'),
+                      selected: _trend,
+                      onSelected: (_) => setState(() => _trend = true)),
+                ]),
+                const SizedBox(height: 16),
+                if (_trend)
+                  Panel(
+                      title: 'Tren transaksi',
+                      child: ReportTrend(
+                          buckets: summary.buckets,
+                          direction: widget.direction))
+                else if (widget.categoryKey == null) ...[
+                  ReportDonut(
+                      categories: summary.categories,
+                      total: total,
+                      label: 'Rincian kategori'),
+                  const SizedBox(height: 12),
+                  for (final entry in summary.categories.take(_shown).indexed)
+                    _ReportCategoryTile(
+                      category: entry.$2,
+                      total: total,
+                      direction: widget.direction,
+                      color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6,
+                          context: context),
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => ReportDetailScreen(
+                                  source: widget.source,
+                                  initialRange: _range,
+                                  direction: widget.direction,
+                                  accountName: widget.accountName,
+                                  categoryKey: entry.$2.key,
+                                  categoryName: entry.$2.name))),
                     ),
-                  _ReportTransactionCard(entry: item.$2, color: color),
+                  if (summary.categories.length > _shown)
+                    OutlinedButton(
+                        onPressed: () => setState(() => _shown += 30),
+                        child: const Text('Tampilkan 30 kategori lagi')),
+                ] else ...[
+                  Text('${summary.count} transaksi',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text('Terbaru lebih dulu',
+                      style: Theme.of(context).textTheme.bodySmall),
+                  PagedRows(
+                    list: _rows,
+                    loadingText: 'Memuat transaksi…',
+                    noun: 'transaksi',
+                    empty: const SizedBox.shrink(),
+                    builder: (i) {
+                      final row = _rows.rows[i];
+                      return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (i == 0 ||
+                                _rowDay(row) != _rowDay(_rows.rows[i - 1]))
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 20, bottom: 10),
+                                child: Text(_rowDay(row),
+                                    style:
+                                        Theme.of(context).textTheme.titleSmall),
+                              ),
+                            _ReportTransactionCard(row: row, color: color),
+                          ]);
+                    },
+                  ),
                 ],
-                if (_summary.entries.length > _shown)
-                  OutlinedButton(
-                      onPressed: () => setState(() => _shown += 30),
-                      child: const Text('Tampilkan 30 transaksi lagi')),
+                if (summary.count == 0)
+                  const EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      text: 'Belum ada transaksi pada periode ini.'),
               ],
-              if (_summary.entries.isEmpty)
-                const EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    text: 'Belum ada transaksi pada periode ini.'),
             ]))));
   }
 }
 
-String _entryDay(ReportEntry entry) => entry.date == null
-    ? 'Tanpa tanggal'
-    : fmtDate(entry.date!.toIso8601String());
+String _rowDay(Map<String, dynamic> row) {
+  final date = transactionDate(row);
+  return date == null ? 'Tanpa tanggal' : fmtDate(date.toIso8601String());
+}
 
 Color _reportAmountColor(BuildContext context, int direction) {
   final base = direction == 1 ? AppColors.income : AppColors.expense;
@@ -592,15 +646,15 @@ class _ReportCategoryTile extends StatelessWidget {
 }
 
 class _ReportTransactionCard extends StatelessWidget {
-  final ReportEntry entry;
+  final Map<String, dynamic> row;
   final Color color;
-  const _ReportTransactionCard({required this.entry, required this.color});
+  const _ReportTransactionCard({required this.row, required this.color});
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final name = '${entry.source['name'] ?? 'Transaksi'}';
-    final description = '${entry.source['description'] ?? ''}'.trim();
+    final name = '${row['name'] ?? 'Transaksi'}';
+    final description = '${row['description'] ?? ''}'.trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -610,7 +664,7 @@ class _ReportTransactionCard extends StatelessWidget {
           children: [
             Text(name, style: text.titleMedium?.copyWith(height: 1.45)),
             const SizedBox(height: 8),
-            Text(fmtMoney(entry.amount),
+            Text(fmtMoney(toNum(row['nominal'])),
                 style: text.titleLarge?.copyWith(
                     color: color,
                     height: 1.4,

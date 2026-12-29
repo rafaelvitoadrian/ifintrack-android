@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../service/diagnostics.dart';
 
 import '../config.dart';
@@ -11,8 +12,10 @@ import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../widgets/account_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/paged_rows.dart';
 import '../widgets/category_selector.dart' show categoryIcon;
 
 class KategoriScreen extends StatefulWidget {
@@ -24,11 +27,16 @@ class KategoriScreen extends StatefulWidget {
 
 class _KategoriScreenState extends State<KategoriScreen> {
   GateState _gate = const GateState(status: GateStatus.loading);
-  List<Map<String, dynamic>>? _list;
-  bool _loading = false;
-  Object? _error;
+  late final _list = PagedList((page) => api.pageKategori(
+      '${_gate.account?['id']}',
+      search: _search,
+      type: _filterType,
+      page: page))
+    ..addListener(_changed);
+
+  /// Jumlah seluruh kategori per arah, tidak tergantung filter layar.
+  int _income = 0, _expense = 0;
   String _search = '';
-  int _shown = 30;
   String _filterType = '';
 
   @override
@@ -37,55 +45,46 @@ class _KategoriScreenState extends State<KategoriScreen> {
     _evaluate();
   }
 
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _evaluate() async {
     setState(() => _gate = const GateState(status: GateStatus.loading));
     final gate = await AppStore.instance.evaluateGate();
     if (!mounted) return;
     setState(() => _gate = gate);
     if (gate.status == GateStatus.ready && gate.account != null) {
-      await _load(gate.account!);
+      await _load();
     }
   }
 
-  Future<void> _load(Map<String, dynamic> account) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load() => Future.wait([_list.reload(), _loadCounts()]);
+
+  Future<void> _loadCounts() async {
+    final id = '${_gate.account?['id']}';
     try {
-      final list = await AppStore.instance.loadKategori('${account['id']}');
+      final counts = await Future.wait([
+        for (final type in ['1', '2'])
+          api.pageKategori(id, type: type, limit: 1)
+      ]);
       if (!mounted) return;
       setState(() {
-        _list = list;
-        _shown = 30;
-        _loading = false;
+        _income = counts[0].total;
+        _expense = counts[1].total;
       });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
-  }
-
-  List<Map<String, dynamic>> get _rows {
-    final items = _list ?? [];
-    final q = _search.trim().toLowerCase();
-    return items.where((c) {
-      if (_filterType.isNotEmpty &&
-          '${toNum(c['category_type'])?.toInt()}' != _filterType) {
-        return false;
-      }
-      if (q.isEmpty) return true;
-      return ['category_name']
-          .any((k) => '${c[k] ?? ''}'.toLowerCase().contains(q));
-    }).toList();
+    } on Object catch (_) {/* daftar menampilkan kegagalan yang sama */}
   }
 
   Map<String, int> get _nameCounts {
     final map = <String, int>{};
-    for (final c in _list ?? []) {
+    for (final c in _list.rows) {
       final k = '${c['category_name'] ?? '(tanpa nama)'}';
       map[k] = (map[k] ?? 0) + 1;
     }
@@ -162,7 +161,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
         AppStore.instance.invalidateData('${account['id']}');
         _snack('Kategori diperbarui.');
       }
-      _load(account);
+      _load();
     } on Object catch (e) {
       _snack(safeErrorText(e), error: true);
     }
@@ -236,12 +235,9 @@ class _KategoriScreenState extends State<KategoriScreen> {
       );
     }
 
-    final income =
-        (_list ?? []).where((c) => toNum(c['category_type']) == 1).length;
-    final expense =
-        (_list ?? []).where((c) => toNum(c['category_type']) == 2).length;
     final duplicates = _nameCounts.entries.where((e) => e.value > 1).toList();
-    final rows = _rows;
+    final rows = _list.rows;
+    final filtered = _search.trim().isNotEmpty || _filterType.isNotEmpty;
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -253,7 +249,7 @@ class _KategoriScreenState extends State<KategoriScreen> {
         children: [
           PageHeader(
             title: 'Kategori',
-            subtitle: '${(_list ?? []).length} kategori di kantong ini',
+            subtitle: '${_income + _expense} kategori di kantong ini',
             actions: [
               FilledButton.icon(
                 onPressed: AccessStore.instance.can('kategori', 'initiate')
@@ -271,13 +267,13 @@ class _KategoriScreenState extends State<KategoriScreen> {
           Row(children: [
             Expanded(
               child: _CountCard(
-                  label: 'Pemasukan', value: income, color: AppColors.income),
+                  label: 'Pemasukan', value: _income, color: AppColors.income),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _CountCard(
                   label: 'Pengeluaran',
-                  value: expense,
+                  value: _expense,
                   color: AppColors.expense),
             ),
           ]),
@@ -288,20 +284,23 @@ class _KategoriScreenState extends State<KategoriScreen> {
               hintText: 'Nama kategori',
               prefixIcon: Icon(Icons.search_rounded, size: 19),
             ),
-            onChanged: (v) => setState(() {
-              _search = v;
-              _shown = 30;
-            }),
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(maxSearchLength)
+            ],
+            onChanged: (v) {
+              setState(() => _search = v);
+              _list.reloadSoon();
+            },
           ),
           const SizedBox(height: 10),
           FilterChips(
             options: const ['', '1', '2'],
             selected: _filterType,
             labels: const {'': 'Semua', '1': 'Pemasukan', '2': 'Pengeluaran'},
-            onSelected: (v) => setState(() {
-              _filterType = v;
-              _shown = 30;
-            }),
+            onSelected: (v) {
+              setState(() => _filterType = v);
+              _list.reload();
+            },
           ),
           if (duplicates.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -314,50 +313,42 @@ class _KategoriScreenState extends State<KategoriScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          WithLoading(
-            loading: _loading,
-            error: _error,
-            onRetry: () => _load(_gate.account!),
-            text: 'Memuat kategori…',
-            child: rows.isEmpty
-                ? AppCard(
-                    child: EmptyState(
-                      icon: Icons.category_outlined,
-                      text: (_list ?? []).isNotEmpty
-                          ? 'Tidak ada kategori yang cocok'
-                          : 'Belum ada kategori di kantong ini',
-                      hint: (_list ?? []).isNotEmpty
-                          ? 'Ubah kata kunci atau filter.'
-                          : 'Buat kategori agar transaksi bisa dikelompokkan.',
-                      action: (_list ?? []).isEmpty
-                          ? FilledButton.icon(
-                              onPressed: AccessStore.instance
-                                      .can('kategori', 'initiate')
-                                  ? () => _openForm()
-                                  : null,
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Buat kategori'),
-                            )
-                          : null,
-                    ),
-                  )
-                : Column(children: [
-                    for (final c in rows.take(_shown)) ...[
-                      _KategoriTile(
-                        row: c,
-                        dupCount: _nameCounts['${c['category_name']}'] ?? 1,
-                        onTap: () => _openDetail(c),
-                        onEdit: AccessStore.instance.can('kategori', 'initiate')
-                            ? () => _openForm(row: c)
-                            : null,
+          PagedRows(
+            list: _list,
+            loadingText: 'Memuat kategori…',
+            noun: 'kategori',
+            empty: AppCard(
+              child: EmptyState(
+                icon: Icons.category_outlined,
+                text: filtered
+                    ? 'Tidak ada kategori yang cocok'
+                    : 'Belum ada kategori di kantong ini',
+                hint: filtered
+                    ? 'Ubah kata kunci atau filter.'
+                    : 'Buat kategori agar transaksi bisa dikelompokkan.',
+                action: filtered
+                    ? null
+                    : FilledButton.icon(
+                        onPressed:
+                            AccessStore.instance.can('kategori', 'initiate')
+                                ? () => _openForm()
+                                : null,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Buat kategori'),
                       ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (rows.length > _shown)
-                      OutlinedButton(
-                          onPressed: () => setState(() => _shown += 30),
-                          child: const Text('Tampilkan 30 lainnya')),
-                  ]),
+              ),
+            ),
+            builder: (i) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _KategoriTile(
+                row: rows[i],
+                dupCount: _nameCounts['${rows[i]['category_name']}'] ?? 1,
+                onTap: () => _openDetail(rows[i]),
+                onEdit: AccessStore.instance.can('kategori', 'initiate')
+                    ? () => _openForm(row: rows[i])
+                    : null,
+              ),
+            ),
           ),
         ],
       ),

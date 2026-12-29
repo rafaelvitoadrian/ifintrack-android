@@ -134,13 +134,6 @@ List<Map<String, dynamic>> rowsOf(Object? data) {
   return [];
 }
 
-/// "2025-03-31" / "20250331" -> "20250331" (endpoint mengharapkan tanpa hubung).
-String toScheduleDay(Object? value) {
-  if (value == null) return '';
-  final digits = '$value'.trim().replaceAll(RegExp(r'\D'), '');
-  return digits.length == 8 ? digits : '$value'.trim();
-}
-
 num? toNum(Object? v) {
   if (v == null || v == '') return null;
   return num.tryParse('$v');

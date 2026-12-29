@@ -2,7 +2,11 @@
 library;
 
 import '../config.dart';
+import '../util/columnar.dart' show toNum;
 import '../util/finance_dto.dart';
+import '../util/format.dart' show dateOnly;
+import '../util/list_page.dart';
+import '../util/transaction_filters.dart';
 import 'api_error.dart';
 import 'http_client.dart';
 import 'payload.dart' show akunCreate, akunUpdate, userCreate, userUpdate;
@@ -49,6 +53,23 @@ List<Map<String, dynamic>> _asRows(Object? d) {
   if (v is Map) return [Map<String, dynamic>.from(v)];
   return const <Map<String, dynamic>>[];
 }
+
+/// Nilai kosong tidak ikut dikirim (lihat [buildUri]).
+Map<String, String> _pageQuery(
+        int page, int limit, Map<String, String> filters) =>
+    {
+      for (final entry in filters.entries) entry.key: entry.value.trim(),
+      'page': '$page',
+      'limit': '$limit',
+    };
+
+/// Batas akhir di aplikasi eksklusif, sedangkan `date_to` inklusif.
+Map<String, String> _dateQuery(DateTime? start, DateTime? end) => {
+      if (start != null) 'date_from': dateOnly(start.toIso8601String()),
+      if (end != null)
+        'date_to': dateOnly(
+            DateTime(end.year, end.month, end.day - 1).toIso8601String()),
+    };
 
 class Api {
   Api();
@@ -149,6 +170,23 @@ class Api {
     }
   }
 
+  /// `summary.saldo` adalah total seluruh kantong yang cocok, bukan halaman ini.
+  Future<ListPage> pageAkun(
+      {String search = '', int page = 1, int limit = pageSize}) async {
+    final res = await get(Cfg.akunList,
+        RequestOpts(query: _pageQuery(page, limit, {'search': search})));
+    return ListPage.from(
+        res.data, _asRows(res.data).map(normalizeAccount).toList(),
+        page: page,
+        limit: limit,
+        matches: (row) => matchesSearch(
+            search, [row['name'], row['accountNumber'], row['description']]),
+        summarize: (rows) => {
+              'saldo': rows.fold<num>(
+                  0, (sum, row) => sum + (toNum(row['saldo']) ?? 0))
+            });
+  }
+
   Future<Map<String, dynamic>?> getAkun(String id, [RequestOpts? opts]) async {
     final d =
         _fetchOrNull(financeRecord((await get(Cfg.akunById(id), opts)).data));
@@ -179,6 +217,27 @@ class Api {
     return _asRows(res.data).map(normalizeCategory).toList(growable: false);
   }
 
+  /// [type] 1 pemasukan, 2 pengeluaran, kosong untuk semua.
+  Future<ListPage> pageKategori(String idAkun,
+      {String search = '',
+      String type = '',
+      int page = 1,
+      int limit = pageSize}) async {
+    final res = await get(
+        Cfg.categoryList,
+        RequestOpts(
+            query: _pageQuery(page, limit,
+                {'idAkun': idAkun, 'search': search, 'category_type': type})));
+    return ListPage.from(
+        res.data, _asRows(res.data).map(normalizeCategory).toList(),
+        page: page,
+        limit: limit,
+        matches: (row) =>
+            (type.isEmpty ||
+                '${toNum(row['category_type'])?.toInt()}' == type) &&
+            matchesSearch(search, [row['category_name']]));
+  }
+
   Future<Map<String, dynamic>?> getKategori(String idAkun, String idC,
       [RequestOpts? opts]) async {
     final res = await get(
@@ -195,11 +254,105 @@ class Api {
           [RequestOpts? opts]) =>
       put(Cfg.categoryBase, RequestOpts(json: payload));
 
+  /// Semua transaksi yang cocok, tanpa pagination.
   Future<List<Map<String, dynamic>>> listTransaksi(String idAkun,
-      [RequestOpts? opts]) async {
-    final res =
-        await get(Cfg.transaksiList, RequestOpts(query: {'idAkun': idAkun}));
+      {String jenis = '', DateTime? start, DateTime? end}) async {
+    final res = await get(
+        Cfg.transaksiList,
+        RequestOpts(query: {
+          'idAkun': idAkun,
+          'jenis': jenis,
+          ..._dateQuery(start, end),
+        }));
     return _asRows(res.data).map(normalizeTransaction).toList(growable: false);
+  }
+
+  /// [end] eksklusif, seperti [periodBounds]. `summary` berisi total pemasukan
+  /// dan pengeluaran semua transaksi yang cocok.
+  Future<ListPage> pageTransaksi(String idAkun,
+      {String search = '',
+      String jenis = '',
+      String categoryId = '',
+      DateTime? start,
+      DateTime? end,
+      bool newestFirst = true,
+      int page = 1,
+      int limit = pageSize}) async {
+    final res = await get(
+        Cfg.transaksiList,
+        RequestOpts(
+            query: _pageQuery(page, limit, {
+          'idAkun': idAkun,
+          'search': search,
+          'jenis': jenis,
+          'category_id': categoryId,
+          ..._dateQuery(start, end),
+          'sort_order': newestFirst ? 'desc' : 'asc',
+        })));
+    return ListPage.from(
+        res.data, _asRows(res.data).map(normalizeTransaction).toList(),
+        page: page,
+        limit: limit,
+        matches: (row) {
+          final category = row['category'];
+          if (jenis.isNotEmpty && '${toNum(row['jenis'])?.toInt()}' != jenis) {
+            return false;
+          }
+          if (categoryId.isNotEmpty &&
+              (category is! Map || '${category['id']}' != categoryId))
+            return false;
+          if (start != null || end != null) {
+            final date = transactionDate(row);
+            if (date == null ||
+                (start != null && date.isBefore(start)) ||
+                (end != null && !date.isBefore(end))) return false;
+          }
+          return matchesSearch(search, [
+            for (final field in const [
+              'name',
+              'description',
+              'internalreference',
+              'externalreference',
+              'nominal'
+            ])
+              row[field],
+            if (category is Map) category['category_name'],
+          ]);
+        },
+        compare: (a, b) =>
+            compareTransactionDates(a, b, newestFirst: newestFirst),
+        summarize: (rows) {
+          num total(int jenis) => rows
+              .where((row) => toNum(row['jenis']) == jenis)
+              .fold(0, (sum, row) => sum + (toNum(row['nominal']) ?? 0));
+          return {'income': total(1), 'expense': total(2)};
+        });
+  }
+
+  /// Total per kategori dan periode. Null bila server belum menyediakannya,
+  /// sehingga laporan dihitung di perangkat.
+  Future<Map<String, dynamic>?> report(String idAkun,
+      {DateTime? start,
+      DateTime? end,
+      String jenis = '',
+      String categoryId = ''}) async {
+    try {
+      final res = await get(
+          Cfg.transaksiReport,
+          RequestOpts(query: {
+            'idAkun': idAkun,
+            'jenis': jenis,
+            'category_id': categoryId,
+            ..._dateQuery(start, end),
+          }));
+      final data = _unwrap(res.data);
+      return data is Map && data['buckets'] is List
+          ? Map<String, dynamic>.from(data)
+          : null;
+    } on ApiError catch (e) {
+      if (const [403, 404, 405].contains(e.status)) return null;
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> getTransaksi(String idAkun, String idTk,
@@ -219,9 +372,16 @@ class Api {
       put(Cfg.transaksiBase,
           RequestOpts(json: payload, timeoutMs: Cfg.writeTimeoutMs));
 
-  Future<List<Map<String, dynamic>>> listUsers([RequestOpts? opts]) async {
-    final res = await get(Cfg.userList, opts);
-    return _asRows(res.data).map(_normalizeUser).toList(growable: false);
+  Future<ListPage> pageUsers(
+      {String search = '', int page = 1, int limit = pageSize}) async {
+    final res = await get(Cfg.userList,
+        RequestOpts(query: _pageQuery(page, limit, {'search': search})));
+    return ListPage.from(
+        res.data, _asRows(res.data).map(_normalizeUser).toList(),
+        page: page,
+        limit: limit,
+        matches: (row) => matchesSearch(
+            search, [row['name'], row['email'], row['username']]));
   }
 
   /// Sebagian respons menaruh ID user hanya pada lifecycleEntity.identEntity.

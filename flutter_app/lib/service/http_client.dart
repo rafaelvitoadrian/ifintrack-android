@@ -62,9 +62,6 @@ class RequestOpts {
   });
 }
 
-bool isDailySchedulePath(String path) =>
-    RegExp(r'^\/dailyschedule(?:\/|$)', caseSensitive: false).hasMatch(path);
-
 Uri buildUri(String path, String host, Map<String, String>? query) {
   final normalized = SessionStore.normalizeHost(host);
   final base = normalized.endsWith('/') && path.startsWith('/')

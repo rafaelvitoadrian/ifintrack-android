@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../service/access_store.dart';
+import '../service/api.dart';
 import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../widgets/account_picker.dart';
 import '../widgets/balance_card.dart';
 import '../widgets/common.dart';
@@ -24,9 +26,10 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   GateState _gate = const GateState(status: GateStatus.loading);
-  List<Map<String, dynamic>>? _transactions;
-  List<Map<String, dynamic>> _categories = [];
-  bool _loading = false;
+
+  /// Transaksi terbaru beserta total seluruh kantong.
+  ListPage? _recent;
+  bool _loading = false, _opening = false;
   Object? _error;
   bool _hideBalance = false;
   @override
@@ -51,18 +54,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
-        AppStore.instance.loadTransaksi(id),
-        AppStore.instance
-            .loadKategori(id)
-            .catchError((_) => <Map<String, dynamic>>[]),
-      ]);
+      final recent = await api.pageTransaksi(id, limit: 4);
       if (!mounted) return;
       setState(() {
-        _transactions = results[0];
-        _categories = results[1];
+        _recent = recent;
         _loading = false;
       });
+      AppStore.instance.prefetchKategori(id);
     } catch (e) {
       if (mounted)
         setState(() {
@@ -72,20 +70,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// Baca ulang saldo dan transaksi tanpa menutup layar dengan indikator.
+  Future<void> _refreshAfterSave() async {
+    final gate = await AppStore.instance.evaluateGate();
+    if (!mounted) return;
+    if (gate.status == GateStatus.ready) setState(() => _gate = gate);
+    final account = _gate.account;
+    if (account != null) await _load(account);
+  }
+
   Future<void> _create() async {
     final account = _gate.account;
-    if (account == null) return;
+    if (account == null || _opening) return;
+    _opening = true;
+    final categories = await AppStore.instance
+        .loadKategori('${account['id']}')
+        .catchError((_) => <Map<String, dynamic>>[]);
+    _opening = false;
+    if (!mounted) return;
     await showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (_) => TransactionEditorSheet(
             akunId: account['id'],
-            kategori: _categories,
+            kategori: categories,
             defaultJenis: 2,
             onSaved: () async {
               AppStore.instance.invalidateData('${account['id']}');
-              await _load(account);
+              await _refreshAfterSave();
             }));
   }
 
@@ -98,15 +111,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_gate.status != GateStatus.ready)
       return AccountGateView(gate: _gate, onResolved: _evaluate);
     final account = _gate.account!;
-    final transactions = _transactions ?? [];
-    num income = 0, expense = 0;
-    for (final row in transactions) {
-      if (toNum(row['jenis']) == 1) income += toNum(row['nominal']) ?? 0;
-      if (toNum(row['jenis']) == 2) expense += toNum(row['nominal']) ?? 0;
-    }
-    final recent = List<Map<String, dynamic>>.of(transactions)
-      ..sort((a, b) => '${b['transactionDate'] ?? ''}'
-          .compareTo('${a['transactionDate'] ?? ''}'));
+    final recent = _recent?.rows ?? [];
+    final summary = _recent?.summary ?? const {};
     final accounts = AppStore.instance.accounts;
     final canCreate = AccessStore.instance.can('transaksi', 'initiate') &&
         !_loading &&
@@ -140,16 +146,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onRetry: () => _load(account),
                     text: 'Memuat ringkasan transaksi…',
                     child: Column(children: [
-                      if (_transactions != null)
+                      if (_recent != null)
                         AdaptiveTiles(minWidth: 136, children: [
                           _MetricCard(
                               label: 'Pemasukan',
-                              value: fmtMoney(income, wrap: true),
+                              value: fmtMoney(summary['income'], wrap: true),
                               icon: Icons.south_west_rounded,
                               tone: 'income'),
                           _MetricCard(
                               label: 'Pengeluaran',
-                              value: fmtMoney(expense, wrap: true),
+                              value: fmtMoney(summary['expense'], wrap: true),
                               icon: Icons.north_east_rounded,
                               tone: 'expense'),
                         ]),
@@ -164,7 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const SizedBox(height: 22),
                   SectionHeader(
                       title: 'Kantong saya',
-                      actionLabel: 'Semua (${accounts.length})',
+                      actionLabel: 'Semua (${AppStore.instance.accountsTotal})',
                       onAction: widget.onViewAccounts),
                   const SizedBox(height: 8),
                   AdaptiveTiles(minWidth: 140, children: [
@@ -225,7 +231,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             hint:
                                 'Catat pemasukan atau pengeluaran pertama Anda.'))
                   else
-                    for (final row in recent.take(4))
+                    for (final row in recent)
                       Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: AppCard(

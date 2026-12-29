@@ -102,8 +102,10 @@ abstract class BankNotificationBackend {
   Future<List<Map<String, dynamic>>> accounts(BankSession session);
   Future<List<Map<String, dynamic>>> categories(
       BankSession session, String account);
+
+  /// Transaksi yang memuat [marker]; dua baris cukup untuk mendeteksi ganda.
   Future<List<Map<String, dynamic>>> transactions(
-      BankSession session, String account);
+      BankSession session, String account, String marker);
   Future<void> create(BankSession session, Map<String, dynamic> payload);
 }
 
@@ -150,8 +152,9 @@ class _ApiBankBackend implements BankNotificationBackend {
           .toList();
   @override
   Future<List<Map<String, dynamic>>> transactions(
-          BankSession session, String account) async =>
-      (await _rows(Cfg.transaksiList, session, {'idAkun': account}))
+          BankSession session, String account, String marker) async =>
+      (await _rows(Cfg.transaksiList, session,
+              {'idAkun': account, 'search': marker, 'limit': '2'}))
           .map(normalizeTransaction)
           .toList();
   @override
@@ -449,7 +452,7 @@ class BankNotificationService extends ChangeNotifier {
         throw StateError(
             'Rekening tidak tersedia untuk akun yang sedang masuk.');
       }
-      final rows = await _backend.transactions(s, accountId);
+      final rows = await _backend.transactions(s, accountId, latest.marker);
       _check(s);
       final matches = rows
           .where((row) =>

@@ -78,7 +78,8 @@ class FakeBankBackend implements BankNotificationBackend {
       categoryRows;
   @override
   Future<List<Map<String, dynamic>>> transactions(
-      BankSession session, String account) async {
+      BankSession session, String account, String marker) async {
+    expect(marker, startsWith('[IFINBANK:'));
     await holdTransactions?.future;
     return transactionRows;
   }

@@ -149,9 +149,8 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
         return;
       }
       try {
-        final list = await api.listAkun();
-        _snack(
-            'Token valid. ${list.length} akun terlihat untuk principal ini.');
+        final page = await api.pageAkun(limit: 1);
+        _snack('Token valid. ${page.total} akun terlihat untuk principal ini.');
       } on ApiError catch (err2) {
         if (err2.status == 401) {
           _snack('Token tidak valid / kedaluwarsa.', error: true);

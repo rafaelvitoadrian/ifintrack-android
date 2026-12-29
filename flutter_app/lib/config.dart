@@ -24,6 +24,7 @@ class Cfg {
   static const String categoryDetail = '/api/v1/category/detail';
   static const String categoryBase = '/api/v1/category';
   static const String transaksiList = '/api/v1/transaksikeuangan/lists';
+  static const String transaksiReport = '/api/v1/transaksikeuangan/report';
   static const String transaksiDetail = '/api/v1/transaksikeuangan/detail';
   static const String transaksiBase = '/api/v1/transaksikeuangan';
   static const String userList = '/api/v2/user';

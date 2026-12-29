@@ -58,11 +58,6 @@ void main() {
     expect(rows[0]['status'], 'AWAITING_TRIGGER');
   });
 
-  test('toScheduleDay membuang hubung', () {
-    expect(toScheduleDay('2025-03-31'), '20250331');
-    expect(toScheduleDay('20250331'), '20250331');
-  });
-
   test('akunCreate menolak accountType kosong', () {
     expect(
         () => akunCreate({'name': 'x', 'accountType': ''}), throwsStateError);

@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../service/diagnostics.dart';
 
 import '../config.dart';
@@ -13,7 +14,9 @@ import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../widgets/common.dart';
+import '../widgets/paged_rows.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -23,11 +26,8 @@ class AccountScreen extends StatefulWidget {
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  List<Map<String, dynamic>>? _list;
-  bool _loading = false;
-  Object? _error;
+  late final _list = PagedList(_fetch)..addListener(_changed);
   String _search = '';
-  int _shown = 30;
   bool _onlyActive = false;
 
   @override
@@ -36,51 +36,46 @@ class _AccountScreenState extends State<AccountScreen> {
     _reload();
   }
 
-  Future<void> _reload() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final list = await AppStore.instance.load(force: true);
-      if (!mounted) return;
-      setState(() {
-        _list = list;
-        _shown = 30;
-        _loading = false;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  /// Halaman pertama tanpa pencarian sekaligus menyegarkan [AppStore], sumber
+  /// total saldo dan kantong aktif di layar lain.
+  Future<ListPage> _fetch(int page) async {
+    if (page > 1 || _search.trim().isNotEmpty) {
+      return api.pageAkun(search: _search, page: page);
     }
+    final store = AppStore.instance;
+    final rows = await store.load(force: true);
+    return ListPage(rows, store.accountsTotal);
+  }
+
+  /// Setelah kantong berubah, total saldo ikut dibaca ulang walau sedang mencari.
+  Future<void> _reload() async {
+    if (_search.trim().isNotEmpty) {
+      await AppStore.instance.load(force: true).catchError((_) => <JsonRow>[]);
+    }
+    await _list.reload();
   }
 
   List<Map<String, dynamic>> get _rows {
-    // Bila endpoint daftar gagal tetapi ada kantong aktif (dari snapshot),
-    // tampilkan kantong itu supaya layar tidak kosong melompong.
-    final items = (_list ?? []).isEmpty
-        ? [
-            if (AppStore.instance.activeAccount != null)
-              AppStore.instance.activeAccount!,
-          ]
-        : _list!;
-    final q = _search.trim().toLowerCase();
-    return items.where((a) {
-      if (_onlyActive &&
-          toNum(a['id'])?.toInt() != AppStore.instance.activeAccountId) {
-        return false;
-      }
-      if (q.isEmpty) return true;
-      return ['name', 'accountNumber', 'description']
-          .any((k) => '${a[k] ?? ''}'.toLowerCase().contains(q));
-    }).toList();
+    // Kantong aktif tetap tampil bila daftar kosong atau saat filternya menyala.
+    final active = AppStore.instance.activeAccount;
+    if (active == null || !(_onlyActive || _list.rows.isEmpty)) {
+      return _onlyActive ? const [] : _list.rows;
+    }
+    return matchesSearch(_search,
+            [active['name'], active['accountNumber'], active['description']])
+        ? [active]
+        : const [];
   }
-
-  num get _totalSaldo =>
-      (_list ?? []).fold<num>(0, (s, a) => s + (toNum(a['saldo']) ?? 0));
 
   Future<void> _openCreate() async {
     final name = TextEditingController();
@@ -262,7 +257,9 @@ class _AccountScreenState extends State<AccountScreen> {
           FilledButton(
             onPressed: () {
               final id = toNum(fresh['id'])?.toInt();
-              if (id != null) AppStore.instance.setActiveAccount(id);
+              if (id != null) {
+                AppStore.instance.setActiveAccount(id, account: fresh);
+              }
               Navigator.pop(context);
               _snack('Kantong aktif: ${fresh['name'] ?? 'Kantong'}');
             },
@@ -287,6 +284,8 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
+    final balance = AppStore.instance.totalBalance;
+    final searching = _search.trim().isNotEmpty || _onlyActive;
     return RefreshIndicator(
       onRefresh: _reload,
       child: ListView(
@@ -309,7 +308,7 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ],
           ),
-          if (_list != null) ...[
+          if (_list.loaded) ...[
             HeroCard(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,12 +320,15 @@ class _AccountScreenState extends State<AccountScreen> {
                                 color: Color(0xFFBBDECF),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600))),
-                    Text('${_list!.length} kantong',
+                    Text('${AppStore.instance.accountsTotal} kantong',
                         style:
                             const TextStyle(color: Colors.white, fontSize: 12)),
                   ]),
                   const SizedBox(height: 16),
-                  Text(fmtMoney(_totalSaldo, wrap: true),
+                  Text(
+                      balance == null
+                          ? 'Belum tersedia'
+                          : fmtMoney(balance, wrap: true),
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 30,
@@ -347,10 +349,13 @@ class _AccountScreenState extends State<AccountScreen> {
                   hintText: 'Nama atau nomor rekening',
                   prefixIcon: Icon(Icons.search_rounded, size: 19),
                 ),
-                onChanged: (v) => setState(() {
-                  _search = v;
-                  _shown = 30;
-                }),
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(maxSearchLength)
+                ],
+                onChanged: (v) {
+                  setState(() => _search = v);
+                  _list.reloadSoon();
+                },
               ),
             ),
             const SizedBox(width: 8),
@@ -358,64 +363,53 @@ class _AccountScreenState extends State<AccountScreen> {
               active: _onlyActive,
               icon: Icons.filter_alt_outlined,
               activeIcon: Icons.filter_alt_rounded,
-              onTap: () => setState(() {
-                _onlyActive = !_onlyActive;
-                _shown = 30;
-              }),
+              onTap: () => setState(() => _onlyActive = !_onlyActive),
               tooltip: 'Hanya kantong aktif',
             ),
           ]),
           const SizedBox(height: 14),
-          WithLoading(
-            loading: _loading,
-            error: _error,
-            errorHint: _error is ApiError ? (_error as ApiError).hint : null,
-            onRetry: _reload,
-            text: 'Memuat kantong…',
-            child: rows.isEmpty
-                ? AppCard(
-                    child: EmptyState(
-                      icon: Icons.wallet_outlined,
-                      text: (_list ?? []).isEmpty
-                          ? 'Belum ada kantong'
-                          : 'Tidak ada kantong yang cocok',
-                      hint: (_list ?? []).isEmpty
-                          ? 'Tambahkan kantong untuk mulai mencatat keuangan Anda.'
-                          : 'Ubah kata kunci atau matikan filter.',
-                      action: (_list ?? []).isEmpty
-                          ? OutlinedButton.icon(
-                              onPressed: _reload,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('Muat ulang'),
-                            )
-                          : null,
-                    ),
-                  )
-                : Column(children: [
-                    for (var i = 0; i < rows.length && i < _shown; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 11),
-                        child: _WalletCard(
-                          account: rows[i],
-                          active: toNum(rows[i]['id'])?.toInt() ==
-                              AppStore.instance.activeAccountId,
-                          onTap: () => _openDetail(rows[i]),
-                          onUse: () {
-                            final id = toNum(rows[i]['id'])?.toInt();
-                            if (id != null) {
-                              AppStore.instance.setActiveAccount(id);
-                              _snack(
-                                  'Kantong aktif: ${rows[i]['name'] ?? 'Kantong'}');
-                            }
-                          },
-                          onEdit: () => _openEdit(rows[i]),
-                        ),
+          PagedRows(
+            list: _list,
+            rows: rows,
+            errorHint:
+                _list.error is ApiError ? (_list.error as ApiError).hint : null,
+            loadingText: 'Memuat kantong…',
+            noun: 'kantong',
+            empty: AppCard(
+              child: EmptyState(
+                icon: Icons.wallet_outlined,
+                text: searching
+                    ? 'Tidak ada kantong yang cocok'
+                    : 'Belum ada kantong',
+                hint: searching
+                    ? 'Ubah kata kunci atau matikan filter.'
+                    : 'Tambahkan kantong untuk mulai mencatat keuangan Anda.',
+                action: searching
+                    ? null
+                    : OutlinedButton.icon(
+                        onPressed: _reload,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Muat ulang'),
                       ),
-                    if (rows.length > _shown)
-                      OutlinedButton(
-                          onPressed: () => setState(() => _shown += 30),
-                          child: const Text('Tampilkan 30 lainnya')),
-                  ]),
+              ),
+            ),
+            builder: (i) => Padding(
+              padding: const EdgeInsets.only(bottom: 11),
+              child: _WalletCard(
+                account: rows[i],
+                active: toNum(rows[i]['id'])?.toInt() ==
+                    AppStore.instance.activeAccountId,
+                onTap: () => _openDetail(rows[i]),
+                onUse: () {
+                  final id = toNum(rows[i]['id'])?.toInt();
+                  if (id != null) {
+                    AppStore.instance.setActiveAccount(id, account: rows[i]);
+                    _snack('Kantong aktif: ${rows[i]['name'] ?? 'Kantong'}');
+                  }
+                },
+                onEdit: () => _openEdit(rows[i]),
+              ),
+            ),
           ),
         ],
       ),

@@ -71,6 +71,7 @@ void main() {
     expect(canViewRoute(index, 'dashboard'), isTrue);
     expect(hasPermission(index, 'transaksi', 'initiate'), isFalse);
     expect(canViewRoute(index, 'dailyschedule'), isFalse);
+    expect(canViewRoute(index, 'audit'), isFalse);
     expect(
         permissionIndex([
           {
@@ -354,6 +355,7 @@ void main() {
             }
           }
           expect(find.text('Daily Schedule'), findsNothing);
+          expect(find.textContaining('Audit'), findsNothing);
           expect(find.text('Integrasi'), findsNothing);
           final before = Map<String, int>.from(calls);
           await tester.tap(find.byType(NavigationDestination).first);

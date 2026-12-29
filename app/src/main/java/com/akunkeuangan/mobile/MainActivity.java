@@ -14,7 +14,6 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -45,7 +44,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_DATE = 5102;
     private static final String[] NAV = {
             "Dashboard", "Report", "Akun Keuangan", "Kategori", "Transaksi", "Integrasi",
-            "Daily Schedule", "Audit Trail", "Upload File", "Tanya AI", "Manajemen User",
+            "Upload File", "Tanya AI", "Manajemen User",
             "Dokumentasi API", "Pengaturan", "Log Request"
     };
 
@@ -57,7 +56,6 @@ public final class MainActivity extends Activity {
     private TextView message;
     private ApiClient api;
     private String apiHost;
-    private String dailyHost;
     private String identity;
     private String token;
     private boolean loginV2;
@@ -65,7 +63,6 @@ public final class MainActivity extends Activity {
     private long selectedAccountId;
     private JSONObject selectedAccount;
     private JSONArray cachedAccounts = new JSONArray();
-    private int dailyMax = 1000;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -73,7 +70,6 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(15, 19, 30));
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         apiHost = prefs.getString("apiHost", ApiClient.DEFAULT_API);
-        dailyHost = prefs.getString("dailyHost", ApiClient.DEFAULT_DAILY);
         identity = prefs.getString("identity", "");
         token = SecretStore.getToken(this);
         loginV2 = prefs.getBoolean("loginV2", false);
@@ -83,7 +79,7 @@ public final class MainActivity extends Activity {
     }
 
     private void makeApi() {
-        api = new ApiClient(apiHost, dailyHost, token, identity, loginV2, prefs == null ? "" : prefs.getString("aiServer", ""));
+        api = new ApiClient(apiHost, token, identity, loginV2, prefs == null ? "" : prefs.getString("aiServer", ""));
     }
 
     private int dp(float x) { return Math.round(x * getResources().getDisplayMetrics().density); }
@@ -149,7 +145,7 @@ public final class MainActivity extends Activity {
         field(content, "Versi endpoint login", version);
         LinearLayout actions = horizontal();
         Button ping = button("Test", () -> runIo("Menguji koneksi…", () -> {
-            ApiClient client = new ApiClient(host.getText().toString(), dailyHost, "", email.getText().toString(), version.getSelectedItemPosition() == 1, "");
+            ApiClient client = new ApiClient(host.getText().toString(), "", email.getText().toString(), version.getSelectedItemPosition() == 1, "");
             ApiClient.Response result = client.ping(host.getText().toString(), version.getSelectedItemPosition() == 1);
             return "Host merespons HTTP " + result.status;
         }, result -> toast(result)));
@@ -160,7 +156,7 @@ public final class MainActivity extends Activity {
             String selectedHost = ApiClient.trimHost(host.getText().toString(), ApiClient.DEFAULT_API);
             boolean selectedV2 = version.getSelectedItemPosition() == 1;
             runIo("Sedang masuk…", () -> {
-                ApiClient client = new ApiClient(selectedHost, dailyHost, "", enteredEmail, selectedV2, "");
+                ApiClient client = new ApiClient(selectedHost, "", enteredEmail, selectedV2, "");
                 JSONObject result = client.login(selectedHost, enteredEmail, enteredPassword, selectedV2);
                 String newToken = result.optString("token", ""); if (newToken.isEmpty()) throw new IOException("Login tidak mengembalikan token.");
                 return new String[]{selectedHost, enteredEmail, newToken, String.valueOf(selectedV2)};
@@ -208,9 +204,7 @@ public final class MainActivity extends Activity {
             case "Kategori": loadCategories(); break;
             case "Transaksi": loadTransactions(); break;
             case "Integrasi": renderIntegration(); break;
-            case "Daily Schedule": renderDailySchedule(); break;
             case "Tanya AI": renderAi(); break;
-            case "Audit Trail": renderAudit(); break;
             case "Upload File": renderUpload(); break;
             case "Manajemen User": loadUsers(); break;
             case "Dokumentasi API": renderApiDocs(); break;
@@ -383,44 +377,6 @@ public final class MainActivity extends Activity {
         buttonRow("Jalankan replay…", () -> confirm("Replay settlement", "Kirim ulang transaksi yang belum diproses? Operasi ini mengubah state server.", true, () -> async("Replay berjalan…", () -> api.replayIntegration(), value -> detailDialog("Hasil replay", (JSONObject)value))));
     }
 
-    private void renderDailySchedule() {
-        EditText host=edit("Host Daily Schedule",dailyHost,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);field(content,"Host service (terpisah dari host akun)",host);
-        EditText day=edit("YYYY-MM-DD",new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date()),1);field(content,"Tanggal schedule",day);
-        CheckBox[] checks=new CheckBox[6];String[] statuses={"AWAITING_TRIGGER","DONE","PENDING_DEPENDENCIES","FAILED","IN_PROGRESS","DELETED"};
-        LinearLayout statusGroup=vertical();for(int i=0;i<statuses.length;i++){checks[i]=new CheckBox(this);checks[i].setText(statuses[i]);checks[i].setTextColor(Color.WHITE);checks[i].setChecked(i<5);statusGroup.addView(checks[i]);}field(content,"Status",statusGroup);
-        Spinner service=spinner(new String[]{"Memuat business service… · 1"},0);field(content,"Satu business service (_business_service)",service);
-        EditText max=edit("Maksimum item",String.valueOf(dailyMax),android.text.InputType.TYPE_CLASS_NUMBER);field(content,"Maksimum item",max);
-        buttonRow("Ping service dan muat daftar filter",()->{dailyHost=ApiClient.trimHost(host.getText().toString(),ApiClient.DEFAULT_DAILY);prefs.edit().putString("dailyHost",dailyHost).apply();makeApi();async("Ping dan memuat filter Daily Schedule…",()->{ApiClient.Response ping=api.dailyPing();return new Object[]{ping,api.businessServices(),api.eventActions()};},result->{Object[] tuple=(Object[])result;JSONArray services=(JSONArray)tuple[1];List<String> labels=new ArrayList<>();for(int i=0;i<services.length();i++){JSONObject s=services.optJSONObject(i);if(s!=null){String id=s.optString("id","");labels.add(s.optString("displayName",s.optString("name","Business service"))+" · "+id);}}if(labels.isEmpty())labels.add("Core CSD service · 1");service.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));int preferred=0;for(int i=0;i<labels.size();i++)if(labels.get(i).endsWith(" · 1")){preferred=i;break;}service.setSelection(preferred);toast("Daily Schedule siap · "+services.length()+" business service · "+((JSONArray)tuple[2]).length()+" event action");});});
-        buttonRow("Muat jadwal",()->{
-            dailyHost=ApiClient.trimHost(host.getText().toString(),ApiClient.DEFAULT_DAILY);prefs.edit().putString("dailyHost",dailyHost).apply();makeApi();
-            List<String> selected=new ArrayList<>();for(int i=0;i<checks.length;i++)if(checks[i].isChecked())selected.add(statuses[i]);
-            String dayValue=day.getText().toString();String selectedService=(String)service.getSelectedItem();String serviceId=selectedService==null?"1":selectedService.replaceAll(".* · ","").trim();int limit;try{limit=Integer.parseInt(max.getText().toString());}catch(Exception e){limit=1000;}final int maxItems=limit;
-            async("Memeriksa Daily Schedule…",()->{api.dailyPing();return api.scheduledEvents(dayValue,selected,serviceId,maxItems);},value->renderDailyRows((JSONArray)value,serviceId));
-        });
-        TextView hint=text("Semua request Daily Schedule memakai header user/roles/filter turunan user login. Trigger/Force run/Repeat hanya dikirim setelah konfirmasi.",13,Color.rgb(164,177,199),false);LinearLayout.LayoutParams hp=params(-1,-2);hp.topMargin=dp(12);content.addView(hint,hp);
-    }
-    private void renderDailyRows(JSONArray rows,String serviceId){
-        List<JSONObject> filtered=new ArrayList<>();for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null)continue;String bs=row.optString("business_service","");if(!bs.isEmpty()&&!bs.equals(serviceId))continue;filtered.add(row);}
-        card("Daily Schedule",filtered.size()+" event (service "+serviceId+")",null);
-        for(JSONObject row:filtered){String name=row.optString("name","-");String status=row.optString("status","-");card(name,status+"\nSchedule: "+row.optString("scheduleddatetime",row.optString("scheduled_time","-"))+"\nDependency: "+(row.optString("hasdependencies","").equals("1")?"Ya":"Tidak"),()->dailyEventActions(row));}
-    }
-    private void dailyEventActions(JSONObject row){
-        String status=row.optString("status","").toUpperCase(Locale.ROOT);List<String> options=new ArrayList<>();if("DONE".equals(status))options.add("Repeat");else if("AWAITING_TRIGGER".equals(status)){options.add("Trigger");options.add("Force run");}options.add("Detail");
-        new AlertDialog.Builder(this).setTitle(row.optString("name","Daily event")).setItems(options.toArray(new String[0]),(d,which)->{
-            String choice=options.get(which);if("Detail".equals(choice)){async("Memuat detail event…",()->api.scheduledEvent(row.optLong("id")),v->detailDialog("Scheduled event",(JSONObject)v));return;}
-            async("Memuat event lengkap…",()->api.scheduledEvent(row.optLong("id")),value->{JSONObject event=(JSONObject)value;String operation="Repeat".equals(choice)?"REPEAT":"Force run".equals(choice)?"FORCED_TRIGGER":"TRIGGER";
-                if("REPEAT".equals(operation)){EditText scheduled=edit("ISO date-time",new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).format(new Date(System.currentTimeMillis()+300000)),1);new AlertDialog.Builder(this).setTitle("Repeat event").setMessage("Event akan dijadwalkan ulang pada waktu baru.").setView(scheduled).setNegativeButton("Batal",null).setPositiveButton("Jadwalkan",(dialog,w)->{try{event.put("operationType",JSONObject.NULL);event.put("scheduledTime",scheduled.getText().toString());sendDailyAction(operation,event);}catch(JSONException e){showError(e);}}).show();}
-                else confirm(operation,"Kirim "+choice+" untuk event “"+event.optString("name")+"” (ID "+event.optLong("id")+")?"+("FORCED_TRIGGER".equals(operation)?" Force run dapat melewati dependency.":""),"FORCED_TRIGGER".equals(operation),()->{try{event.put("operationType",operation);sendDailyAction(operation,event);}catch(JSONException e){showError(e);}});
-            });
-        }).show();
-    }
-    private void sendDailyAction(String operation,JSONObject event){
-        String path="REPEAT".equals(operation)?"/dailyschedule/scheduledEvent/repeat":"FORCED_TRIGGER".equals(operation)?"/dailyschedule/scheduledEvent/triggerEvent/forcedRun":"/dailyschedule/scheduledEvent/triggerEvent";
-        async("Mengirim aksi Daily Schedule…",()->api.actionDaily(path,event),value->toast("Aksi Daily Schedule terkirim."));
-    }
-
-    private void renderAudit(){EditText id=edit("eventId yang sudah diketahui", "",1);field(content,"eventId (tidak ada endpoint daftar event)",id);buttonRow("Ambil audit entries",()->{String eventId=id.getText().toString().trim();if(eventId.isEmpty()){toast("eventId wajib diisi.");return;}async("Mengambil audit…",()->api.auditEntries(eventId),value->{if(value instanceof JSONArray){JSONArray arr=(JSONArray)value;for(int i=0;i<arr.length();i++){JSONObject row=arr.optJSONObject(i);if(row!=null)card("Audit entry "+(i+1),row.toString(),()->detailDialog("Audit JSON",row));}if(arr.length()==0)card("Tidak ada entry","Request berhasil, tetapi tidak ditemukan entry untuk eventId ini.",null);}else card("Audit response",String.valueOf(value),null);});});}
-
     private void renderUpload(){EditText participant=edit("DEFAULT_PARTICIPANT","DEFAULT_PARTICIPANT",1),role=edit("Administration", "Administration",1),folder=edit("dashboard","dashboard",1);field(content,"Participant",participant);field(content,"Role",role);field(content,"Sub-path upload",folder);buttonRow("Pilih file dan upload…",()->{Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("*/*");startActivityForResult(intent,PICK_FILE);});uploadParticipant=participant;uploadRole=role;uploadFolder=folder;}
     private EditText uploadParticipant,uploadRole,uploadFolder;
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode!=PICK_FILE||resultCode!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();String participant=uploadParticipant==null?"DEFAULT_PARTICIPANT":uploadParticipant.getText().toString();String role=uploadRole==null?"Administration":uploadRole.getText().toString();String folder=uploadFolder==null?"dashboard":uploadFolder.getText().toString();async("Mengupload file…",()->{String filename=queryDisplayName(uri);java.io.File temp=java.io.File.createTempFile("akun-upload-",".tmp",getCacheDir());try(InputStream in=getContentResolver().openInputStream(uri);java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){if(in==null)throw new IOException("File tidak bisa dibuka.");byte[] b=new byte[16*1024];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}try{return api.upload(temp,filename,folder,participant,role).body;}finally{temp.delete();}},value->card("Upload selesai",String.valueOf(value),null));}
@@ -432,9 +388,9 @@ public final class MainActivity extends Activity {
         String warning=editing?"PERINGATAN BACKEND: setiap PUT user menimpa PWD dan merusak password lama. Update hanya jika Anda menerima risiko ini. Password kosong pun merusak password.":"Password dikirim ke backend, yang akan melakukan hashing.";
         new AlertDialog.Builder(this).setTitle(editing?"Edit user":"Tambah user").setMessage(warning).setView(f).setNegativeButton("Batal",null).setPositiveButton(editing?"Lanjutkan":"Buat",(d,w)->{Runnable save=()->async("Menyimpan user…",()->api.saveUser(editing?current.optLong("id"):0,current,name.getText().toString(),username.getText().toString(),email.getText().toString(),password.getText().toString(),activationValue(activation.getSelectedItemPosition())),v->loadPage("Manajemen User"));if(editing)confirm("Konfirmasi risiko password", "PUT /api/v2/user diketahui menimpa password lama. Lanjutkan hanya jika perubahan ini memang diinginkan.",true,save);else save.run();}).show();}
 
-    private void renderApiDocs(){String[][] endpoints={{"POST","/api/v1/user/login","Login v1 (email/password form)"},{"POST","/api/v1/user/loginv2","Login v2"},{"GET","/api/v1/akunkeuangan","Daftar akun"},{"POST/PUT","/api/v1/akunkeuangan","Buat/perbarui akun (lifecycleEntity)"},{"GET/POST/PUT","/api/v1/category","Kategori rekening"},{"GET/POST/PUT","/api/v1/transaksikeuangan","Transaksi rekening"},{"GET","/api/v1/integration","Replay settlement (mengubah state)"},{"GET/POST/PUT/DELETE","/api/v2/user","Manajemen user"},{"GET","/event/evententries?eventId=","Audit trail"},{"POST","/fileupload/{folder}","Upload multipart + filter/roles"},{"GET","/dailyschedule/event/scheduled","Daily Schedule: _batch, _scheduleday, Istatus, _business_service"},{"POST","/dailyschedule/scheduledEvent/*","Trigger, forcedRun, repeat"},{"GET","/__akun/ai/config","Status AI server"},{"POST","/__akun/ai/chat","AI chat via gateway server"}};for(String[] e:endpoints)card(e[0]+" "+e[1],e[2],null);card("Aturan payload penting","Create/update akun dan user memerlukan lifecycleEntity.activationType.identActivationType. Update memerlukan lifecycleEntity.identEntity. accountType wajib saat create akun. Saldo/idUser/accountNumber tidak dikirim.",null);}
+    private void renderApiDocs(){String[][] endpoints={{"POST","/api/v1/user/login","Login v1 (email/password form)"},{"POST","/api/v1/user/loginv2","Login v2"},{"GET","/api/v1/akunkeuangan","Daftar akun"},{"POST/PUT","/api/v1/akunkeuangan","Buat/perbarui akun (lifecycleEntity)"},{"GET/POST/PUT","/api/v1/category","Kategori rekening"},{"GET/POST/PUT","/api/v1/transaksikeuangan","Transaksi rekening"},{"GET","/api/v1/integration","Replay settlement (mengubah state)"},{"GET/POST/PUT/DELETE","/api/v2/user","Manajemen user"},{"POST","/fileupload/{folder}","Upload multipart + filter/roles"},{"GET","/__akun/ai/config","Status AI server"},{"POST","/__akun/ai/chat","AI chat via gateway server"}};for(String[] e:endpoints)card(e[0]+" "+e[1],e[2],null);card("Aturan payload penting","Create/update akun dan user memerlukan lifecycleEntity.activationType.identActivationType. Update memerlukan lifecycleEntity.identEntity. accountType wajib saat create akun. Saldo/idUser/accountNumber tidak dikirim.",null);}
 
-    private void renderSettings(){EditText host=edit("Host API",apiHost,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI),ds=edit("Host Daily Schedule",dailyHost,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI),aiHost=edit("URL server UI/gateway AI",prefs.getString("aiServer",""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);field(content,"Host API akun",host);field(content,"Host Daily Schedule",ds);field(content,"Host gateway AI (serve.js)",aiHost);Spinner version=spinner(new String[]{"v1 login","v2 login"},loginV2?1:0);field(content,"Endpoint login",version);Spinner theme=spinner(new String[]{"Gelap","Terang"},prefs.getBoolean("lightTheme",false)?1:0);field(content,"Tema native",theme);buttonRow("Simpan pengaturan",()->{apiHost=ApiClient.trimHost(host.getText().toString(),ApiClient.DEFAULT_API);dailyHost=ApiClient.trimHost(ds.getText().toString(),ApiClient.DEFAULT_DAILY);loginV2=version.getSelectedItemPosition()==1;String aiValue=ApiClient.trimHost(aiHost.getText().toString(),"");prefs.edit().putString("apiHost",apiHost).putString("dailyHost",dailyHost).putString("aiServer",aiValue).putBoolean("loginV2",loginV2).putBoolean("lightTheme",theme.getSelectedItemPosition()==1).apply();makeApi();applyTheme();toast("Pengaturan disimpan.");loadPage("Pengaturan");});buttonRow("Test koneksi API",()->async("Menguji API…",()->api.ping(apiHost,loginV2),v->toast("API merespons HTTP "+((ApiClient.Response)v).status)));buttonRow("Health check (lambat)",()->async("Memeriksa komponen backend…",()->api.health(),v->detailDialog("Health check",new JSONObject(((ApiClient.Response)v).body))));String jwtInfo=jwtInfo();card("Sesi","Identitas: "+identity+"\nHost API: "+apiHost+"\nEndpoint login: "+(loginV2?"v2":"v1")+"\n"+jwtInfo,null);buttonRow("Verifikasi token (GET /api/v1/akunkeuangan/test)",()->async("Memverifikasi token…",()->api.request(apiHost,"GET","/api/v1/akunkeuangan/test",null,null,null,true,null,ApiClient.READ_TIMEOUT),v->toast("Token terverifikasi.")));buttonRow("Salin token JWT",()->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JWT",token));toast("JWT disalin ke clipboard.");});buttonRow("Keluar",this::logout);buttonRow("Bersihkan semua data UI dan keluar",this::clearAllData);}
+    private void renderSettings(){EditText host=edit("Host API",apiHost,android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI),aiHost=edit("URL server UI/gateway AI",prefs.getString("aiServer",""),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);field(content,"Host API akun",host);field(content,"Host gateway AI (serve.js)",aiHost);Spinner version=spinner(new String[]{"v1 login","v2 login"},loginV2?1:0);field(content,"Endpoint login",version);Spinner theme=spinner(new String[]{"Gelap","Terang"},prefs.getBoolean("lightTheme",false)?1:0);field(content,"Tema native",theme);buttonRow("Simpan pengaturan",()->{apiHost=ApiClient.trimHost(host.getText().toString(),ApiClient.DEFAULT_API);loginV2=version.getSelectedItemPosition()==1;String aiValue=ApiClient.trimHost(aiHost.getText().toString(),"");prefs.edit().putString("apiHost",apiHost).remove("dailyHost").putString("aiServer",aiValue).putBoolean("loginV2",loginV2).putBoolean("lightTheme",theme.getSelectedItemPosition()==1).apply();makeApi();applyTheme();toast("Pengaturan disimpan.");loadPage("Pengaturan");});buttonRow("Test koneksi API",()->async("Menguji API…",()->api.ping(apiHost,loginV2),v->toast("API merespons HTTP "+((ApiClient.Response)v).status)));buttonRow("Health check (lambat)",()->async("Memeriksa komponen backend…",()->api.health(),v->detailDialog("Health check",new JSONObject(((ApiClient.Response)v).body))));String jwtInfo=jwtInfo();card("Sesi","Identitas: "+identity+"\nHost API: "+apiHost+"\nEndpoint login: "+(loginV2?"v2":"v1")+"\n"+jwtInfo,null);buttonRow("Verifikasi token (GET /api/v1/akunkeuangan/test)",()->async("Memverifikasi token…",()->api.request(apiHost,"GET","/api/v1/akunkeuangan/test",null,null,null,true,null,ApiClient.READ_TIMEOUT),v->toast("Token terverifikasi.")));buttonRow("Salin token JWT",()->{android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);clipboard.setPrimaryClip(android.content.ClipData.newPlainText("JWT",token));toast("JWT disalin ke clipboard.");});buttonRow("Keluar",this::logout);buttonRow("Bersihkan semua data UI dan keluar",this::clearAllData);}
 
     private void renderLogs(){List<ApiClient.LogEntry> entries; synchronized(api.logs){entries=new ArrayList<>(api.logs);}if(entries.isEmpty()){card("Belum ada request","Request native berikutnya akan muncul di sini.",null);return;}buttonRow("Bersihkan log",()->{synchronized(api.logs){api.logs.clear();}loadPage("Log Request");});for(ApiClient.LogEntry row:entries)card(row.method+" "+row.path,"HTTP "+row.status+"\n"+row.body,()->new AlertDialog.Builder(this).setTitle(row.method+" "+row.path).setMessage("HTTP "+row.status+"\n\n"+row.body).setPositiveButton("Tutup",null).show());}
 
@@ -443,7 +399,7 @@ public final class MainActivity extends Activity {
     private String jwtInfo(){try{String[] parts=token.split("\\.");if(parts.length!=3)return "JWT aktif · expiry tidak diketahui";String payload=new String(android.util.Base64.decode(parts[1],android.util.Base64.URL_SAFE|android.util.Base64.NO_PADDING|android.util.Base64.NO_WRAP),java.nio.charset.StandardCharsets.UTF_8);JSONObject claims=new JSONObject(payload);long exp=claims.optLong("exp",0);String expires=exp>0?new Date(exp*1000).toString():"tidak diketahui";return "JWT tersedia · sub="+claims.optString("sub","-")+"\nKedaluwarsa: "+expires;}catch(Exception e){return "JWT tersedia · payload tidak dapat dibaca";}}
 
     private void applyTheme(){if(root==null)return;boolean light=prefs.getBoolean("lightTheme",false);int bg=light?Color.rgb(245,247,250):Color.rgb(15,19,30);int foreground=light?Color.rgb(24,34,50):Color.WHITE;root.setBackgroundColor(bg);content.setBackgroundColor(bg);for(int i=0;i<content.getChildCount();i++){View v=content.getChildAt(i);if(v instanceof TextView)((TextView)v).setTextColor(foreground);else if(v instanceof LinearLayout){LinearLayout card=(LinearLayout)v;card.setBackgroundColor(light?Color.WHITE:Color.rgb(25,32,47));for(int j=0;j<card.getChildCount();j++)if(card.getChildAt(j) instanceof TextView)((TextView)card.getChildAt(j)).setTextColor(foreground);}}}
-    private void clearAllData(){new AlertDialog.Builder(this).setTitle("Bersihkan data UI").setMessage("Hapus token, host, akun aktif, dan preferensi aplikasi dari perangkat ini?").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{prefs.edit().clear().apply();SecretStore.clearToken(this);token="";identity="";apiHost=ApiClient.DEFAULT_API;dailyHost=ApiClient.DEFAULT_DAILY;selectedAccountId=0;selectedAccount=null;makeApi();showLogin();}).show();}
+    private void clearAllData(){new AlertDialog.Builder(this).setTitle("Bersihkan data UI").setMessage("Hapus token, host, akun aktif, dan preferensi aplikasi dari perangkat ini?").setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{prefs.edit().clear().apply();SecretStore.clearToken(this);token="";identity="";apiHost=ApiClient.DEFAULT_API;selectedAccountId=0;selectedAccount=null;makeApi();showLogin();}).show();}
     private void card(String heading,String body,Runnable click){LinearLayout card=vertical();card.setBackgroundColor(Color.rgb(25,32,47));card.setPadding(dp(16),dp(14),dp(16),dp(14));LinearLayout.LayoutParams cp=params(-1,-2);cp.topMargin=dp(9);content.addView(card,cp);card.addView(text(heading,16,Color.WHITE,true));if(body!=null&&!body.isEmpty()){TextView b=text(body,14,Color.rgb(187,199,217),false);b.setLineSpacing(dp(3),1f);LinearLayout.LayoutParams bp=params(-1,-2);bp.topMargin=dp(7);card.addView(b,bp);}if(click!=null){card.setClickable(true);card.setFocusable(true);card.setOnClickListener(v->click.run());}}
     private void buttonRow(String label,Runnable action){Button b=button(label,action);LinearLayout.LayoutParams p=params(-1,dp(52));p.topMargin=dp(9);content.addView(b,p);}
     private void detailDialog(String title,JSONObject object){new AlertDialog.Builder(this).setTitle(title).setMessage(object==null?"-":object.toString()).setPositiveButton("Tutup",null).show();}

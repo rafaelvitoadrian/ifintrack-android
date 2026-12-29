@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../service/diagnostics.dart';
 
 import '../config.dart';
@@ -12,11 +13,13 @@ import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart';
 import '../util/transaction_filters.dart';
 import '../widgets/transaction_period_picker.dart';
 import '../widgets/category_selector.dart';
 import '../widgets/account_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/paged_rows.dart';
 
 class TransaksiScreen extends StatefulWidget {
   const TransaksiScreen({super.key});
@@ -26,20 +29,15 @@ class TransaksiScreen extends StatefulWidget {
 }
 
 class _TransaksiScreenState extends State<TransaksiScreen> {
-  static const int pageSize = 25;
-
   GateState _gate = const GateState(status: GateStatus.loading);
-  List<Map<String, dynamic>>? _list;
-  List<Map<String, dynamic>> _kategori = [];
-  bool _loading = false;
-  Object? _error;
+  late final _list = PagedList(_fetch)..addListener(_changed);
+  bool _opening = false;
   String _search = '';
   String _filterJenis = '';
   TransactionPeriod _period = TransactionPeriod.all;
   DateTime _anchor = DateTime.now();
   DateTime? _rangeEnd;
   bool _newestFirst = true;
-  int _limit = pageSize;
   final _searchController = TextEditingController();
 
   @override
@@ -51,7 +49,30 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _list.dispose();
     super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _filtered =>
+      _search.trim().isNotEmpty ||
+      _filterJenis.isNotEmpty ||
+      _period != TransactionPeriod.all;
+
+  Future<ListPage> _fetch(int page) {
+    final bounds = _period == TransactionPeriod.all
+        ? null
+        : periodBounds(_period, _anchor, rangeEnd: _rangeEnd);
+    return api.pageTransaksi('${_gate.account?['id']}',
+        search: _search,
+        jenis: _filterJenis,
+        start: bounds?.start,
+        end: bounds?.end,
+        newestFirst: _newestFirst,
+        page: page);
   }
 
   Future<void> _evaluate() async {
@@ -60,128 +81,51 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
     if (!mounted) return;
     setState(() => _gate = gate);
     if (gate.status == GateStatus.ready && gate.account != null) {
-      await _load(gate.account!);
+      await _list.reload();
+      AppStore.instance.prefetchKategori('${gate.account!['id']}');
     }
   }
 
-  Future<void> _load(Map<String, dynamic> account) async {
-    final id = '${account['id']}';
-    final cachedT = AppStore.instance.cachedTransaksi(id);
-    final cachedC = AppStore.instance.cachedKategori(id);
-    if (cachedT != null && cachedC != null) {
-      setState(() {
-        _list = cachedT;
-        _kategori = cachedC;
-        _loading = false;
-        _error = null;
-        _limit = pageSize;
-      });
-      return;
-    }
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final results = await Future.wait([
-        AppStore.instance.loadTransaksi(id),
-        AppStore.instance
-            .loadKategori(id)
-            .catchError((_) => <Map<String, dynamic>>[]),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _list = results[0];
-        _kategori = results[1];
-        _loading = false;
-        _limit = pageSize;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
-  }
-
-  ({num income, num expense, num net}) _totals(
-      List<Map<String, dynamic>> rows) {
-    num income = 0, expense = 0;
-    for (final t in rows) {
-      final n = toNum(t['nominal']) ?? 0;
-      final j = toNum(t['jenis']);
-      if (j == 1) {
-        income += n;
-      } else if (j == 2) {
-        expense += n;
+  /// Respons tanpa nama kategori dilengkapi dari daftar kategori kantong.
+  Map<String, dynamic> _withCategory(Map<String, dynamic> row) {
+    final raw = row['category'];
+    if (raw is! Map || raw['category_name'] != null) return row;
+    final known =
+        AppStore.instance.cachedKategori('${_gate.account?['id']}') ?? [];
+    for (final category in known) {
+      if (toNum(category['id']) == toNum(raw['id'])) {
+        return {...row, 'category': category};
       }
     }
-    return (income: income, expense: expense, net: income - expense);
-  }
-
-  /// Respons tanpa kategori dilengkapi dari daftar kategori kantong berdasarkan ID.
-  List<Map<String, dynamic>> get _visible {
-    final q = _search.trim().toLowerCase();
-    final byId = <num, Map<String, dynamic>>{
-      for (final c in _kategori)
-        if (toNum(c['id']) != null) toNum(c['id'])!: c,
-    };
-    final rows = <Map<String, dynamic>>[];
-    for (final t in _list ?? []) {
-      if (!matchesPeriod(t, _period, _anchor, rangeEnd: _rangeEnd)) continue;
-      if (_filterJenis.isNotEmpty &&
-          '${toNum(t['jenis'])?.toInt()}' != _filterJenis) continue;
-
-      Map<String, dynamic>? cat;
-      final raw = t['category'];
-      if (raw is Map && raw['category_name'] != null) {
-        cat = Map<String, dynamic>.from(raw);
-      } else {
-        final id = toNum(raw is Map ? raw['id'] : null);
-        if (id != null) cat = byId[id];
-      }
-      final row = cat == null ? t : <String, dynamic>{...t, 'category': cat};
-
-      if (q.isNotEmpty) {
-        final haystack = [
-          '${row['name'] ?? ''}',
-          '${row['description'] ?? ''}',
-          '${row['internalreference'] ?? ''}',
-          '${row['externalreference'] ?? ''}',
-          '${row['nominal'] ?? ''}',
-          '${cat?['category_name'] ?? ''}',
-        ].join(' ').toLowerCase();
-        if (!haystack.contains(q)) continue;
-      }
-      rows.add(row);
-    }
-    rows.sort(
-        (a, b) => compareTransactionDates(a, b, newestFirst: _newestFirst));
-    return rows;
+    return row;
   }
 
   Future<void> _openForm({Map<String, dynamic>? row}) async {
     final account = _gate.account;
-    if (account == null) return;
-    final created = await showModalBottomSheet<bool>(
+    if (account == null || _opening) return;
+    _opening = true;
+    final categories = await AppStore.instance
+        .loadKategori('${account['id']}')
+        .catchError((_) => <Map<String, dynamic>>[]);
+    _opening = false;
+    if (!mounted) return;
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => TransactionEditorSheet(
         row: row,
         akunId: account['id'],
-        kategori: _kategori,
+        kategori: categories,
         defaultJenis:
             _filterJenis.isEmpty ? 2 : int.tryParse(_filterJenis) ?? 2,
         onSaved: () {
           // Tulis berhasil -> buang cache kantong ini agar layar lain ikut segar.
           AppStore.instance.invalidateData('${account['id']}');
-          return _load(account);
+          return _list.reload();
         },
       ),
     );
-    if (created == true) _load(account);
   }
 
   Future<void> _openDetail(Map<String, dynamic> row) async {
@@ -249,9 +193,10 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
       );
     }
 
-    final visible = _visible;
-    final totals = _totals(visible);
-    final shown = visible.take(_limit).toList();
+    final income = toNum(_list.summary['income']) ?? 0;
+    final expense = toNum(_list.summary['expense']) ?? 0;
+    final net = income - expense;
+    final shown = _list.rows;
     final account = _gate.account;
 
     return RefreshIndicator(
@@ -283,6 +228,9 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
           ),
           TextField(
             controller: _searchController,
+            inputFormatters: [
+              LengthLimitingTextInputFormatter(maxSearchLength)
+            ],
             decoration: InputDecoration(
               labelText: 'Cari transaksi',
               hintText: 'Nama, nominal, atau catatan',
@@ -294,16 +242,14 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                       icon: const Icon(Icons.close_rounded, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() {
-                          _search = '';
-                          _limit = pageSize;
-                        });
+                        setState(() => _search = '');
+                        _list.reload();
                       }),
             ),
-            onChanged: (value) => setState(() {
-              _search = value;
-              _limit = pageSize;
-            }),
+            onChanged: (value) {
+              setState(() => _search = value);
+              _list.reloadSoon();
+            },
           ),
           const SizedBox(height: 14),
           TransactionPeriodPicker(
@@ -311,20 +257,22 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
             anchor: _anchor,
             rangeEnd: _rangeEnd,
             newestFirst: _newestFirst,
-            onChanged: (period, anchor, end) => setState(() {
-              _period = period;
-              _anchor = anchor;
-              _rangeEnd = end;
-              _limit = pageSize;
-            }),
-            onSort: (value) => setState(() {
-              _newestFirst = value;
-              _limit = pageSize;
-            }),
+            onChanged: (period, anchor, end) {
+              setState(() {
+                _period = period;
+                _anchor = anchor;
+                _rangeEnd = end;
+              });
+              _list.reload();
+            },
+            onSort: (value) {
+              setState(() => _newestFirst = value);
+              _list.reload();
+            },
           ),
           const SizedBox(height: 8),
-          if (_list != null) ...[
-            Text('Ringkasan ${visible.length} transaksi sesuai filter',
+          if (_list.loaded && _list.error == null) ...[
+            Text('Ringkasan ${_list.total} transaksi sesuai filter',
                 style: Theme.of(context).textTheme.labelSmall),
             const SizedBox(height: 8),
             AppCard(
@@ -335,21 +283,21 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                     const Expanded(
                         child: Text('Arus kas periode ini',
                             style: TextStyle(fontWeight: FontWeight.w700))),
-                    if (!_loading && _list != null)
-                      ToneBadge(totals.net >= 0 ? 'Surplus' : 'Defisit',
-                          tone: totals.net >= 0 ? 'income' : 'expense'),
+                    if (!_list.loading)
+                      ToneBadge(net >= 0 ? 'Surplus' : 'Defisit',
+                          tone: net >= 0 ? 'income' : 'expense'),
                   ]),
                   const SizedBox(height: 16),
                   AdaptiveTiles(minWidth: 125, children: [
                     _SummaryPill(
                       label: 'Pemasukan',
-                      value: fmtMoney(totals.income, wrap: true),
+                      value: fmtMoney(income, wrap: true),
                       color: AppColors.income,
                       icon: Icons.south_west_rounded,
                     ),
                     _SummaryPill(
                       label: 'Pengeluaran',
-                      value: fmtMoney(totals.expense, wrap: true),
+                      value: fmtMoney(expense, wrap: true),
                       color: AppColors.expense,
                       icon: Icons.north_east_rounded,
                     ),
@@ -363,7 +311,7 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
                       runSpacing: 4,
                       children: [
                         const Text('Selisih bersih'),
-                        Text(fmtMoney(totals.net, wrap: true),
+                        Text(fmtMoney(net, wrap: true),
                             style:
                                 const TextStyle(fontWeight: FontWeight.w700)),
                       ]),
@@ -375,80 +323,49 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
             options: const ['', '1', '2'],
             selected: _filterJenis,
             labels: const {'': 'Semua', '1': 'Pemasukan', '2': 'Pengeluaran'},
-            onSelected: (v) => setState(() {
-              _filterJenis = v;
-              _limit = pageSize;
-            }),
+            onSelected: (v) {
+              setState(() => _filterJenis = v);
+              _list.reload();
+            },
           ),
           const SizedBox(height: 12),
-          WithLoading(
-            loading: _loading,
-            error: _error,
-            onRetry: () => account != null ? _load(account) : _evaluate(),
-            text: 'Memuat transaksi…',
-            child: shown.isEmpty
-                ? AppCard(
-                    child: EmptyState(
-                      icon: Icons.receipt_long_outlined,
-                      text: (_list ?? []).isNotEmpty
-                          ? 'Tidak ada transaksi yang cocok'
-                          : 'Belum ada transaksi di kantong ini',
-                      hint: (_list ?? []).isNotEmpty
-                          ? 'Ubah periode, kata kunci, atau filter jenis.'
-                          : 'Tekan "Catat" untuk menambah transaksi pertama.',
-                    ),
-                  )
-                : Column(children: [
-                    for (var index = 0; index < shown.length; index++) ...[
-                      if (index == 0 ||
-                          '${shown[index]['transactionDate'] ?? ''}'
-                                  .split('T')
-                                  .first !=
-                              '${shown[index - 1]['transactionDate'] ?? ''}'
-                                  .split('T')
-                                  .first)
-                        Padding(
-                            padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
-                            child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                    fmtDate(shown[index]['transactionDate']),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium))),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: AppCard(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 4),
-                          onTap: () => _openDetail(shown[index]),
-                          child: TransactionTile(row: shown[index]),
-                        ),
-                      ),
-                    ],
-                    if (visible.length > shown.length)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Column(children: [
-                          OutlinedButton.icon(
-                            onPressed: () => setState(() => _limit =
-                                (visible.length < _limit + pageSize
-                                    ? visible.length
-                                    : _limit + pageSize)),
-                            icon:
-                                const Icon(Icons.expand_more_rounded, size: 18),
-                            label: Text(
-                              'Muat ${pageSize < visible.length - shown.length ? pageSize : visible.length - shown.length} lagi',
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${shown.length} dari ${visible.length} transaksi',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ]),
-                      ),
-                  ]),
+          PagedRows(
+            list: _list,
+            loadingText: 'Memuat transaksi…',
+            noun: 'transaksi',
+            empty: AppCard(
+              child: EmptyState(
+                icon: Icons.receipt_long_outlined,
+                text: _filtered
+                    ? 'Tidak ada transaksi yang cocok'
+                    : 'Belum ada transaksi di kantong ini',
+                hint: _filtered
+                    ? 'Ubah periode, kata kunci, atau filter jenis.'
+                    : 'Tekan "Catat" untuk menambah transaksi pertama.',
+              ),
+            ),
+            builder: (index) {
+              final day = dateOnly(shown[index]['transactionDate']);
+              return Column(children: [
+                if (index == 0 ||
+                    day != dateOnly(shown[index - 1]['transactionDate']))
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 12, 2, 10),
+                      child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(fmtDate(shown[index]['transactionDate']),
+                              style: Theme.of(context).textTheme.labelMedium))),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: AppCard(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    onTap: () => _openDetail(shown[index]),
+                    child: TransactionTile(row: _withCategory(shown[index])),
+                  ),
+                ),
+              ]);
+            },
           ),
         ],
       ),

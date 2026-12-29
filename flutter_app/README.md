@@ -42,6 +42,8 @@ Aplikasi mobile untuk akunkeuangan-service-v2, mengikuti referensi IFINTRACK dan
 
 Beranda, transaksi, kantong, analitik, kategori, manajemen user, pengaturan, dan Tanya AI sesuai permission akun. Integrasi, Daily Schedule, Audit, Upload File, dan Dokumentasi API telah dihapus dari mobile, termasuk aksi replay settlement dan dependensi file_picker.
 
+Daftar transaksi, kategori, kantong, dan user diambil 25 baris per halaman; pencarian, filter, urutan, dan totalnya dihitung server. Laporan memakai `/api/v1/transaksikeuangan/report`. Bila server belum mendukung parameter tersebut (respons tanpa `pagination`, atau endpoint laporan tidak ada), aplikasi memuat daftar penuh dan menghitungnya di perangkat. Kontraknya ada di `lib/util/list_page.dart` dan `lib/service/report_source.dart`.
+
 Login memakai `/api/v1/user/loginv2`, kemudian memuat `/api/v2/user/fetchAuthorizedPermissionProfiles`. Pemetaan fungsi dan level View / Initiate / Approve sama dengan `akunkeuangan-web-react/src/utils/permissions.js`. Menu mengikuti izin baca; request tulis diperiksa lagi di HTTP client. Izin yang gagal dimuat tidak membuka akses. Backend tetap menjadi otoritas izin.
 
 Respons akun, kategori, transaksi, dan user dinormalisasi dari DTO flat/nested. Lifecycle mengirim `activationType: {identActivationType}`. Update user mempertahankan permission profile terbaru dan tidak mengirim password. Form pembuatan user memakai pilihan nama profil izin yang tersedia; referensi internalnya tetap dikirim melalui API.
