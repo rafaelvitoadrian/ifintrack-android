@@ -152,6 +152,40 @@ class Api {
   Future<ApiResponse> whoami([RequestOpts? opts]) =>
       get(Cfg.akunTest, RequestOpts(raw: true));
 
+  /// Mengakhiri sesi di server untuk semua perangkat. Kegagalan diabaikan:
+  /// server lama belum punya endpoint ini dan keluar tidak boleh tertahan.
+  Future<void> logout() async {
+    try {
+      await post(Cfg.logoutPath, const RequestOpts(timeoutMs: 5000));
+    } on Object catch (_) {
+      /* sesi di perangkat tetap dihapus */
+    }
+  }
+
+  /// Mengganti kata sandi akun yang sedang masuk.
+  Future<void> changeOwnPassword(String current, String next) async {
+    final id = int.tryParse((await whoami()).headers['x-user-id'] ?? '');
+    if (id == null) {
+      throw ApiError('Server ini belum mendukung ganti kata sandi.');
+    }
+    try {
+      await post(
+          Cfg.changePasswordPath,
+          RequestOpts(json: {
+            'identUser': id,
+            'newPassword': next,
+            'currentPassword': current
+          }, timeoutMs: Cfg.writeTimeoutMs));
+    } on ApiError catch (e) {
+      throw switch (e.status) {
+        400 => ApiError('Kata sandi saat ini salah.', status: 400),
+        429 =>
+          ApiError('Terlalu banyak percobaan. Tunggu satu menit.', status: 429),
+        _ => e
+      };
+    }
+  }
+
   Future<List<Map<String, dynamic>>> listAkun([RequestOpts? opts]) async {
     try {
       final res = await get(Cfg.akunList, opts);

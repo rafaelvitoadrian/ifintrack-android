@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme.dart';
+
 import 'package:flutter/services.dart';
 import '../service/access_store.dart';
 import '../service/ai_chat_service.dart' show visibleAiText;
@@ -160,7 +162,8 @@ class _AiActivitySheetState extends State<AiActivitySheet> {
                                         .colorScheme
                                         .surfaceContainerHighest
                                         .withValues(alpha: .5),
-                                    borderRadius: BorderRadius.circular(18),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.lg),
                                     border: Border.all(
                                         color: Theme.of(context).dividerColor)),
                                 child: Row(

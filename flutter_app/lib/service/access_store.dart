@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../config.dart';
 import '../util/permissions.dart';
 import 'api_error.dart';
 import 'http_client.dart';
@@ -48,6 +49,9 @@ class AccessStore extends ChangeNotifier {
       return true;
     if (path == '/api/v1/user/login' || path == '/api/v1/user/loginv2')
       return true;
+    // Akun sendiri: server memeriksa pemilik sesi, bukan izin menu.
+    if (path == Cfg.logoutPath || path == Cfg.changePasswordPath)
+      return host == SessionStore.instance.host;
     if (path.startsWith('/__akun/agent/'))
       return host == SessionStore.instance.aiHost && can('ai', 'initiate');
     final menu = requestMenu(path);

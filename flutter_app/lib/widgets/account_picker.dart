@@ -4,12 +4,15 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'package:flutter/services.dart' show HapticFeedback;
+
 import '../service/api.dart';
 import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart' show fmtMoney;
 import '../util/list_page.dart';
+import 'app_sheet.dart';
 import 'common.dart';
 import 'paged_rows.dart';
 
@@ -19,12 +22,9 @@ Future<Map<String, dynamic>?> showAccountPicker(
   bool? hideBalance,
 }) async {
   final hidden = hideBalance ?? BalancePrivacy.hidden(context);
-  return showModalBottomSheet<Map<String, dynamic>>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) =>
-        _AccountPickerSheet(store: AppStore.instance, hidden: hidden),
+  return showAppSheet<Map<String, dynamic>>(
+    context,
+    (_) => _AccountPickerSheet(store: AppStore.instance, hidden: hidden),
   );
 }
 
@@ -61,57 +61,26 @@ class AccountGateView extends StatelessWidget {
     final error = gate.error;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: AppCard(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                gradient: kBrandGradient,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Icon(
-                _noAccounts
-                    ? Icons.account_balance_wallet_outlined
-                    : Icons.touch_app_rounded,
-                color: Colors.white,
-                size: 30,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _noAccounts ? 'Belum ada kantong' : 'Pilih kantong aktif',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle ??
-                  (_noAccounts
-                      ? 'Buat akun keuangan lebih dulu, lalu pilih sebagai kantong aktif.'
-                      : gate.stale
-                          ? 'Kantong yang sebelumnya dipilih sudah tidak ada. Silakan pilih ulang.'
-                          : 'Ada ${gate.listLength} kantong terdaftar. Pilih satu agar data yang tampil sesuai keinginan Anda.'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (error != null) ...[
-              const SizedBox(height: 10),
-              ErrorBlock(error: error, onRetry: onResolved),
-            ],
-            const SizedBox(height: 18),
-            FilledButton.icon(
+        padding: kScreenPadding,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          EmptyState(
+            text: _noAccounts ? 'Belum ada kantong' : 'Pilih kantong aktif',
+            hint: subtitle ??
+                (_noAccounts
+                    ? 'Buat kantong lebih dulu, lalu pilih sebagai kantong aktif.'
+                    : gate.stale
+                        ? 'Kantong yang sebelumnya dipilih sudah tidak ada. Silakan pilih ulang.'
+                        : 'Ada ${gate.listLength} kantong . Data yang tampil mengikuti kantong pilihan Anda.'),
+            action: FilledButton(
               onPressed: () async {
                 final changed = await pickAccountAndActivate(context);
                 if (changed) await onResolved();
               },
-              icon: const Icon(Icons.list_alt_rounded, size: 18),
-              label: const Text('Pilih dari daftar'),
+              child: const Text('Pilih dari daftar'),
             ),
-          ]),
-        ),
+          ),
+          if (error != null) ErrorBlock(error: error, onRetry: onResolved)
+        ]),
       ),
     );
   }
@@ -156,161 +125,61 @@ class _AccountPickerSheetState extends State<_AccountPickerSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final dark = isDarkMode(context);
-    final available = MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom;
-    final compact = available < 320 ||
-        (available < 440 && MediaQuery.textScalerOf(context).scale(1) > 1.3);
-    return Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: Container(
-            height: MediaQuery.of(context).size.height * 0.78,
-            decoration: BoxDecoration(
-                color: dark ? AppColors.cardDark : Colors.white,
-                borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(AppRadius.xl))),
-            child: Column(children: [
-              if (!compact) ...[
-                Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 4),
-                    child: Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                            color: Theme.of(context).dividerColor,
-                            borderRadius: BorderRadius.circular(2)))),
-                Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 10, 6),
-                    child: Row(children: [
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text('Pilih Kantong',
-                                style: Theme.of(context).textTheme.titleLarge),
-                            const SizedBox(height: 2),
-                            Text(
-                                '${widget.store.accountsTotal} kantong terdaftar',
-                                style: Theme.of(context).textTheme.labelSmall)
-                          ])),
-                      IconButton(
-                          tooltip: 'Tutup pilihan kantong',
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close_rounded, size: 20))
-                    ]))
-              ],
-              Padding(
-                  key: const ValueKey('account-search'),
-                  padding: EdgeInsets.fromLTRB(20, compact ? 8 : 0, 20, 0),
-                  child: ListSearchField(
-                      label: 'Cari kantong',
-                      hint: 'Nama atau nomor rekening',
-                      onChanged: (v) {
-                        setState(() => _query = v);
-                        _list.searchChanged(v);
-                      })),
-              const SizedBox(height: 10),
-              Expanded(
-                  child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      child: PagedRows(
-                          list: _list,
-                          loadingText: 'Memuat kantong…',
-                          noun: 'kantong',
-                          empty: EmptyState(
-                              icon: Icons.search_off_rounded,
-                              text: _query.trim().isEmpty
-                                  ? 'Belum ada kantong.'
-                                  : 'Tidak ada kantong yang cocok.',
-                              hint: _query.trim().isEmpty
-                                  ? 'Buat akun keuangan lewat menu Kantong.'
-                                  : 'Coba kata kunci lain.'),
-                          builder: (i) {
-                            final a = _list.rows[i];
-                            final active = toNum(a['id'])?.toInt() ==
-                                widget.store.activeAccountId;
-                            final name = '${a['name'] ?? '(tanpa nama)'}';
-                            final color = AppColors.chipFor(name);
-                            return Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: InkWell(
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.md),
-                                    onTap: () => Navigator.pop(context, a),
-                                    child: Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                            color: active
-                                                ? color.withValues(
-                                                    alpha: dark ? 0.20 : 0.10)
-                                                : (dark
-                                                    ? AppColors.cardDark2
-                                                    : AppColors.bgLight),
-                                            borderRadius: BorderRadius.circular(
-                                                AppRadius.md),
-                                            border: Border.all(
-                                                color: active
-                                                    ? color.withValues(
-                                                        alpha: 0.5)
-                                                    : Theme.of(context)
-                                                        .dividerColor
-                                                        .withValues(
-                                                            alpha: 0.7))),
-                                        child: Row(children: [
-                                          Container(
-                                              width: 40,
-                                              height: 40,
-                                              decoration: BoxDecoration(
-                                                  color: color.withValues(
-                                                      alpha:
-                                                          dark ? 0.25 : 0.15),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          12)),
-                                              child: Icon(
-                                                  Icons
-                                                      .account_balance_wallet_rounded,
-                                                  size: 18,
-                                                  color: color)),
-                                          const SizedBox(width: 11),
-                                          Expanded(
-                                              child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                Row(children: [
-                                                  Flexible(
-                                                      child: Text(name,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: const TextStyle(
-                                                              fontSize: 13,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600))),
-                                                  if (active) ...[
-                                                    const SizedBox(width: 6),
-                                                    ToneBadge('Aktif',
-                                                        tone: 'success')
-                                                  ]
-                                                ]),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                    '${a['accountNumber'] ?? 'Nomor belum tersedia'} · ${widget.hidden ? '••••••' : fmtMoney(a['saldo'])}',
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .labelSmall)
-                                              ])),
-                                          Icon(Icons.chevron_right_rounded,
-                                              size: 18,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant)
-                                        ]))));
-                          })))
-            ])));
-  }
+  Widget build(BuildContext context) => AppSheet(
+      title: 'Pilih kantong',
+      subtitle: '${widget.store.accountsTotal} kantong terdaftar',
+      closeTooltip: 'Tutup pilihan kantong',
+      body: Column(children: [
+        Padding(
+            key: const ValueKey('account-search'),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl, AppSpace.sm, AppSpace.xl, AppSpace.md),
+            child: ListSearchField(
+                label: 'Cari kantong',
+                hint: 'Nama atau nomor rekening',
+                onChanged: (v) {
+                  setState(() => _query = v);
+                  _list.searchChanged(v);
+                })),
+        Expanded(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpace.xl, 0, AppSpace.xl, AppSpace.xl),
+                child: PagedRows(
+                    list: _list,
+                    loadingText: 'Memuat kantong…',
+                    noun: 'kantong',
+                    empty: EmptyState(
+                        icon: Icons.search_off_rounded,
+                        text: _query.trim().isEmpty
+                            ? 'Belum ada kantong.'
+                            : 'Tidak ada kantong yang cocok.',
+                        hint: _query.trim().isEmpty
+                            ? 'Buat kantong lewat menu Kantong.'
+                            : 'Coba kata kunci lain.'),
+                    builder: (i) {
+                      final a = _list.rows[i];
+                      final active = toNum(a['id'])?.toInt() ==
+                          widget.store.activeAccountId;
+                      return AppRow(
+                          leading: Icon(
+                              active
+                                  ? Icons.check_circle_rounded
+                                  : Icons.account_balance_wallet_outlined,
+                              semanticLabel: active ? 'Kantong aktif' : null,
+                              color: Theme.of(context).colorScheme.primary),
+                          title: '${a['name'] ?? '(tanpa nama)'}',
+                          subtitle:
+                              '${a['accountNumber'] ?? 'Nomor belum tersedia'} ',
+                          value: widget.hidden
+                              ? '••••••'
+                              : fmtMoney(a['saldo'], wrap: true),
+                          valueSemantics:
+                              widget.hidden ? 'Saldo disembunyikan' : null,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.pop(context, a);
+                          });
+                    })))
+      ]));
 }

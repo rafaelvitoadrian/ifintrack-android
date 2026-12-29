@@ -14,6 +14,8 @@ import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
 import '../util/list_page.dart';
 import '../widgets/account_picker.dart';
+import '../widgets/app_sheet.dart';
+import '../widgets/brand.dart' show MenuIcon;
 import '../widgets/common.dart';
 import '../widgets/paged_rows.dart';
 import '../widgets/category_selector.dart' show categoryIcon;
@@ -99,75 +101,45 @@ class _KategoriScreenState extends State<KategoriScreen> {
     final name = TextEditingController(text: '${row?['category_name'] ?? ''}');
     var type = toNum(row?['category_type'])?.toInt() ?? 1;
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(row == null ? 'Buat Kategori' : 'Ubah Kategori'),
-        content: SizedBox(
-          width: 400,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (row == null)
-                const Callout(
-                  tone: 'info',
-                  text: 'Pilih jenis transaksi untuk kategori ini.',
-                )
-              else if (diagnosticsAllowed)
-                Callout(tone: 'info', text: kNotes['categoryImmutables']!),
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(
-                  labelText: 'Nama kategori *',
-                  hintText: 'Contoh: Makanan & Minuman',
-                  prefixIcon: Icon(Icons.sell_outlined, size: 19),
-                ),
-                textCapitalization: TextCapitalization.words,
-              ),
-              const SizedBox(height: 12),
-              StatefulBuilder(
-                builder: (context, update) => CashDirectionSelector(
-                  value: type,
-                  onChanged: (v) => update(() => type = v),
-                ),
-              ),
-            ]),
+    final id = account['id'];
+    final saved = await showFormSheet(context,
+        title: row == null ? 'Buat kategori' : 'Ubah kategori',
+        note: row != null && diagnosticsAllowed
+            ? kNotes['categoryImmutables']!
+            : null,
+        submitLabel: row == null ? 'Buat' : 'Simpan',
+        children: [
+          StatefulBuilder(
+            builder: (context, update) => CashDirectionSelector(
+              value: type,
+              onChanged: (v) => update(() => type = v),
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(row == null ? 'Buat' : 'Simpan'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    try {
+          TextFormField(
+              controller: name,
+              validator: requiredField('Isi nama kategori.'),
+              decoration: const InputDecoration(
+                  labelText: 'Nama kategori *', hintText: 'Makanan & minuman'),
+              textCapitalization: TextCapitalization.sentences)
+        ], onSubmit: () async {
+      final values = {
+        'category_name': name.text.trim(),
+        'category_type': type,
+        'akunKeuangan': {'id': id},
+      };
       if (row == null) {
-        await api.createKategori({
-          'category_name': name.text.trim(),
-          'category_type': type,
-          'akunKeuangan': {'id': account['id']},
-        });
-        AppStore.instance.invalidateData('${account['id']}');
-        _snack('Kategori "${name.text}" dibuat.');
+        await api.createKategori(values);
       } else {
-        await api.updateKategori({
-          'id': row['id'],
-          'category_name': name.text.trim(),
-          'category_type': type,
-          'akunKeuangan': {'id': account['id']},
-        });
-        AppStore.instance.invalidateData('${account['id']}');
-        _snack('Kategori diperbarui.');
+        await api.updateKategori({'id': row['id'], ...values});
       }
-      _load();
-    } on Object catch (e) {
-      _snack(safeErrorText(e), error: true);
-    }
+      return true;
+    });
+    if (!saved) return;
+    AppStore.instance.invalidateData('$id');
+    _snack(row == null
+        ? 'Kategori "${name.text}" dibuat.'
+        : 'Kategori diperbarui.');
+    if (mounted) _load();
   }
 
   Future<void> _openDetail(Map<String, dynamic> row) async {
@@ -178,45 +150,23 @@ class _KategoriScreenState extends State<KategoriScreen> {
       if (detail != null) fresh = detail;
     } catch (_) {}
     if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('${fresh['category_name'] ?? 'Kategori'}'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            KvList(pairs: [
-              ('Arah', Cfg.directionLabel(fresh['category_type'])),
-              ('Dibuat', fmtDateTime(fresh['createdDate'])),
-              ('Diperbarui', fmtDateTime(fresh['updatedDate'])),
-            ]),
-            const SizedBox(height: 10),
-            RawJsonSection(value: fresh),
-          ]),
-        ),
-        actions: [
-          if (AccessStore.instance.can('kategori', 'initiate'))
-            TextButton(
-                style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error),
-                onPressed: () {
-                  Navigator.pop(context);
-                  _delete(fresh);
-                },
-                child: const Text('Hapus')),
-          if (AccessStore.instance.can('kategori', 'initiate'))
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _openForm(row: fresh);
-              },
-              child: const Text('Ubah'),
-            ),
-          FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup')),
+    final canEdit = AccessStore.instance.can('kategori', 'initiate');
+    await showDetailSheet(context,
+        title: 'Detail kategori',
+        name: '${fresh['category_name'] ?? 'Kategori'}',
+        pairs: [
+          ('Arah', Cfg.directionLabel(fresh['category_type'])),
+          ('Dibuat', fmtDateTime(fresh['createdDate'])),
+          ('Diperbarui', fmtDateTime(fresh['updatedDate'])),
         ],
-      ),
-    );
+        raw: fresh,
+        destructive: canEdit ? ('Hapus', () => _delete(fresh)) : null,
+        primary: canEdit
+            ? (
+                'Ubah',
+                () => _openForm(row: fresh),
+              )
+            : null);
   }
 
   Future<void> _delete(Map<String, dynamic> row) async {
@@ -233,21 +183,13 @@ class _KategoriScreenState extends State<KategoriScreen> {
   }
 
   void _snack(String message, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(safeErrorText(message),
-          style: error
-              ? TextStyle(color: Theme.of(context).colorScheme.onError)
-              : null),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-    ));
+    if (mounted) showSnack(context, message, error: error);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_gate.status == GateStatus.loading) {
-      return const WithLoading(
-          loading: true, text: 'Memeriksa kantong…', child: SizedBox.shrink());
+      return const ScreenLoading(text: 'Memeriksa kantong…');
     }
     if (_gate.status == GateStatus.noAccounts ||
         _gate.status == GateStatus.gate) {
@@ -265,225 +207,83 @@ class _KategoriScreenState extends State<KategoriScreen> {
     final filtered = _search.trim().isNotEmpty || _filterType.isNotEmpty;
 
     return RefreshIndicator(
-        onRefresh: () async {
-          AppStore.instance.refresh();
-          await _evaluate();
-        },
-        child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-            children: [
-              PageHeader(
-                  title: 'Kategori',
-                  subtitle: _list.loaded
-                      ? '${_income + _expense} kategori di kantong ini'
+      onRefresh: () async {
+        AppStore.instance.refresh();
+        await _evaluate();
+      },
+      child: ListView(padding: kScreenPadding, children: [
+        PageHeader(
+            title: 'Kategori',
+            subtitle: _list.loaded
+                ? '${_income + _expense} kategori di kantong ini'
+                : null,
+            actions: [
+              FilledButton.icon(
+                  onPressed: AccessStore.instance.can('kategori', 'initiate')
+                      ? () => _openForm()
                       : null,
-                  actions: [
-                    FilledButton.icon(
-                        onPressed:
-                            AccessStore.instance.can('kategori', 'initiate')
-                                ? () => _openForm()
-                                : null,
-                        style: FilledButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 14)),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('Tambah'))
-                  ]),
-              if (_list.loaded && _list.error == null) ...[
-                AdaptiveTiles(minWidth: 160, children: [
-                  _CountCard(
-                      label: 'Pemasukan',
-                      value: _income,
-                      color: toneColor(context, 'income')),
-                  _CountCard(
-                      label: 'Pengeluaran',
-                      value: _expense,
-                      color: toneColor(context, 'expense'))
-                ]),
-                const SizedBox(height: AppSpace.lg)
-              ],
-              ListSearchField(
-                  label: 'Cari kategori',
-                  hint: 'Nama kategori',
-                  onChanged: (v) {
-                    setState(() => _search = v);
-                    _list.searchChanged(v);
-                  }),
-              const SizedBox(height: 10),
-              FilterChips(
-                  options: const ['', '1', '2'],
-                  selected: _filterType,
-                  labels: const {
-                    '': 'Semua',
-                    '1': 'Pemasukan',
-                    '2': 'Pengeluaran'
-                  },
-                  onSelected: (v) {
-                    setState(() => _filterType = v);
-                    _list.reload();
-                  }),
-              if (duplicates.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Callout(
-                    tone: 'warn',
-                    text:
-                        'Ada ${duplicates.length} nama kategori dipakai lebih dari sekali '
-                        '(${duplicates.take(3).map((e) => '"${e.key}" ×${e.value}').join(', ')}'
-                        '${duplicates.length > 3 ? ', …' : ''}). Gunakan nama yang berbeda agar kategori mudah dikenali.')
-              ],
-              const SizedBox(height: 12),
-              PagedRows(
-                  list: _list,
-                  loadingText: 'Memuat kategori…',
-                  noun: 'kategori',
-                  empty: AppCard(
-                      child: EmptyState(
-                          icon: Icons.category_outlined,
-                          text: filtered
-                              ? 'Tidak ada kategori yang cocok'
-                              : 'Belum ada kategori di kantong ini',
-                          hint: filtered
-                              ? 'Ubah kata kunci atau filter.'
-                              : 'Buat kategori agar transaksi bisa dikelompokkan.',
-                          action: filtered
-                              ? null
-                              : FilledButton.icon(
-                                  onPressed: AccessStore.instance
-                                          .can('kategori', 'initiate')
-                                      ? () => _openForm()
-                                      : null,
-                                  icon: const Icon(Icons.add_rounded, size: 18),
-                                  label: const Text('Buat kategori')))),
-                  builder: (i) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _KategoriTile(
-                          row: rows[i],
-                          dupCount:
-                              _nameCounts['${rows[i]['category_name']}'] ?? 1,
-                          onTap: () => _openDetail(rows[i]),
-                          onEdit:
-                              AccessStore.instance.can('kategori', 'initiate')
-                                  ? () => _openForm(row: rows[i])
-                                  : null)))
-            ]));
-  }
-}
-
-class _KategoriTile extends StatelessWidget {
-  final Map<String, dynamic> row;
-  final int dupCount;
-  final VoidCallback onTap;
-  final VoidCallback? onEdit;
-  const _KategoriTile({
-    required this.row,
-    required this.dupCount,
-    required this.onTap,
-    required this.onEdit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final name = '${row['category_name'] ?? '-'}';
-    final isIncome = toNum(row['category_type']) == 1;
-    final tone = isIncome ? 'income' : 'expense';
-    final date = effectiveDate(row);
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      onTap: onTap,
-      child: Row(children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: toneSoft(context, tone),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Icon(
-            categoryIcon(name, income: isIncome),
-            size: AppSpace.xl,
-            color: toneColor(context, tone),
-          ),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Flexible(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (dupCount > 1) ...[
-                const SizedBox(width: 6),
-                ToneBadge('$dupCount×', tone: 'warn'),
-              ],
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Tambah'))
             ]),
-            const SizedBox(height: 2),
-            Text(
-              [
-                isIncome ? 'Pemasukan' : 'Pengeluaran',
-                if (date != null) fmtDateTime(date)
-              ].join(' · '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ]),
-        ),
-        if (onEdit != null)
-          IconButton(
-            onPressed: onEdit,
-            tooltip: 'Ubah kategori',
-            icon: const Icon(Icons.edit_outlined, size: 18),
-          ),
-      ]),
-    );
-  }
-}
-
-class _CountCard extends StatelessWidget {
-  final String label;
-  final int value;
-  final Color color;
-  const _CountCard(
-      {required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = readableTextColor(context, color,
-        background: Color.alphaBlend(
-            color.withValues(alpha: isDarkMode(context) ? .14 : .09),
-            Theme.of(context).colorScheme.surface));
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDarkMode(context) ? 0.14 : 0.09),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
-      ),
-      child: Row(children: [
-        Expanded(
-          child: Text(label,
-              style: TextStyle(
-                  fontSize: 12,
-                  color: foreground,
-                  fontWeight: FontWeight.w500)),
-        ),
-        Text(
-          '$value',
-          style: TextStyle(
-            fontFamily: AppTypography.family,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: foreground,
-          ),
-        ),
+        ListSearchField(
+            label: 'Cari kategori',
+            hint: 'Nama kategori',
+            onChanged: (v) {
+              setState(() => _search = v);
+              _list.searchChanged(v);
+            }),
+        const SizedBox(height: AppSpace.sm),
+        FilterChips(
+            options: {
+              '': 'Semua',
+              '1': _income > 0 ? 'Pemasukan ($_income)' : 'Pemasukan',
+              '2': _expense > 0 ? 'Pengeluaran ($_expense)' : 'Pengeluaran'
+            },
+            selected: _filterType,
+            onSelected: (v) {
+              setState(() => _filterType = v);
+              _list.reload();
+            }),
+        if (duplicates.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Callout(
+              tone: 'warn',
+              text:
+                  'Ada ${duplicates.length} nama kategori dipakai lebih dari sekali '
+                  '(${duplicates.take(3).map((e) => '"${e.key}" ×${e.value}').join(', ')}'
+                  '${duplicates.length > 3 ? ', …' : ''}). Gunakan nama yang berbeda agar kategori mudah dikenali.')
+        ],
+        const SizedBox(height: 12),
+        PagedRows(
+            list: _list,
+            loadingText: 'Memuat kategori…',
+            noun: 'kategori',
+            empty: filtered
+                ? const EmptyState(
+                    icon: Icons.search_off_rounded,
+                    text: 'Tidak ada kategori yang cocok',
+                    hint: 'Ubah kata kunci atau filter.')
+                : EmptyState(
+                    text: 'Belum ada kategori di kantong ini',
+                    hint: 'Buat kategori agar transaksi bisa dikelompokkan.',
+                    action: AccessStore.instance.can('kategori', 'initiate')
+                        ? FilledButton(
+                            onPressed: () => _openForm(),
+                            child: const Text('Buat kategori'))
+                        : null),
+            builder: (i) {
+              final name = '${rows[i]['category_name'] ?? '-'}';
+              final income = toNum(rows[i]['category_type']) == 1;
+              final count = _nameCounts[name] ?? 1;
+              return AppRow(
+                  onTap: () => _openDetail(rows[i]),
+                  leading: MenuIcon(
+                      icon: categoryIcon(name, income: income),
+                      color: toneColor(context, income ? 'income' : 'expense')),
+                  title: name,
+                  badge: count > 1 ? ToneBadge('$count×', tone: 'warn') : null,
+                  subtitle: income ? 'Pemasukan' : 'Pengeluaran');
+            }),
       ]),
     );
   }

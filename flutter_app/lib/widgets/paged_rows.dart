@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import '../util/list_page.dart';
 import 'common.dart';
 
@@ -14,16 +15,41 @@ class PagedRows extends StatelessWidget {
   final String? errorHint;
   final Widget empty;
   final Widget Function(int index) builder;
-  const PagedRows({
-    super.key,
-    required this.list,
-    this.rows,
-    required this.loadingText,
-    required this.noun,
-    required this.empty,
-    required this.builder,
-    this.errorHint,
-  });
+
+  /// Judul kelompok baris, misalnya tanggal. Tanpa ini semua baris satu kartu.
+  final String Function(int index)? sectionOf;
+  const PagedRows(
+      {super.key,
+      required this.list,
+      this.rows,
+      required this.loadingText,
+      required this.noun,
+      required this.empty,
+      required this.builder,
+      this.errorHint,
+      this.sectionOf});
+
+  Widget _groups(BuildContext context, int count) {
+    final sections = <(String?, List<Widget>)>[];
+    for (var i = 0; i < count; i++) {
+      final section = sectionOf?.call(i);
+      if (sections.isEmpty || sections.last.$1 != section) {
+        sections.add((section, []));
+      }
+      sections.last.$2.add(builder(i));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final (i, (title, children)) in sections.indexed) ...[
+        if (title != null)
+          Padding(
+              padding: EdgeInsets.only(
+                  top: i == 0 ? 0 : AppSpace.lg, bottom: AppSpace.sm),
+              child:
+                  Text(title, style: Theme.of(context).textTheme.labelMedium)),
+        RowGroup(children: children)
+      ]
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,21 +70,14 @@ class PagedRows extends StatelessWidget {
           // Hasil filter sebelumnya diredupkan sampai hasil baru datang.
           Opacity(
             opacity: list.loading ? .5 : 1,
-            child: rows.isEmpty
-                ? empty
-                : Column(
-                    children: [
-                      for (var i = 0; i < rows.length; i++) builder(i),
-                    ],
-                  ),
+            child: rows.isEmpty ? empty : _groups(context, rows.length),
           ),
           if (list.hasMore && identical(rows, list.rows)) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpace.md),
             if (list.moreError != null) ErrorBlock(error: list.moreError),
             OutlinedButton.icon(
-              onPressed: list.loading || list.loadingMore
-                  ? null
-                  : list.loadMore,
+              onPressed:
+                  list.loading || list.loadingMore ? null : list.loadMore,
               icon: list.loadingMore
                   ? const SizedBox(
                       width: 18,
@@ -70,11 +89,11 @@ class PagedRows extends StatelessWidget {
                 list.loadingMore
                     ? 'Memuat…'
                     : next > 0
-                    ? 'Muat ${next < pageSize ? next : pageSize} lagi'
-                    : 'Muat lagi',
+                        ? 'Muat ${next < pageSize ? next : pageSize} lagi'
+                        : 'Muat lagi',
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpace.md),
             Text(
               '${rows.length} dari ${list.total} $noun',
               style: Theme.of(context).textTheme.labelSmall,

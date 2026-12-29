@@ -291,12 +291,20 @@ void main() {
       (tester) async {
     var pressed = 0;
     await tester.pumpWidget(MaterialApp(
+        theme: lightTheme(),
         home: Scaffold(
             body: AppCard(
-      onTap: () => pressed++,
-      child: const Text('Buka kategori'),
-    ))));
-    expect(find.byType(Ink), findsOneWidget);
+          onTap: () => pressed++,
+          child: const Text('Buka kategori'),
+        ))));
+    expect(
+        tester
+            .widget<Material>(find
+                .ancestor(
+                    of: find.byType(InkWell), matching: find.byType(Material))
+                .first)
+            .color,
+        isNotNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
