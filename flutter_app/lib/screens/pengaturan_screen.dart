@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 
 import '../config.dart';
@@ -10,12 +12,12 @@ import '../service/session_store.dart';
 import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/format.dart';
-import '../widgets/brand.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/common.dart';
 import 'debug_log_screen.dart';
 
 class PengaturanScreen extends StatelessWidget {
-  /// Opens the same logout confirmation as the drawer and More tab.
+  /// Membuka konfirmasi keluar yang sama dengan tab Lainnya.
   final VoidCallback onLogout;
   const PengaturanScreen({super.key, required this.onLogout});
 
@@ -27,43 +29,37 @@ class PengaturanScreen extends StatelessWidget {
       builder: (context, _) {
         final theme = Theme.of(context);
         final expiry = session.expiresAt;
+        final muted = theme.colorScheme.onSurfaceVariant;
         return ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.xxl),
+          padding: kScreenPadding,
           children: [
             const PageHeader(title: 'Pengaturan'),
-            AppCard(
-              child: Row(children: [
-                MenuIcon(
-                    icon: Icons.person_outline_rounded,
-                    color: theme.colorScheme.primary),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                    child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Akun Anda', style: theme.textTheme.labelMedium),
-                    if (session.identity.isNotEmpty)
-                      Text(session.identity, style: theme.textTheme.titleSmall),
-                    if (session.isLoggedIn && expiry != null) ...[
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                          session.isTokenExpired
-                              ? 'Sesi kedaluwarsa'
-                              : 'Sesi hingga ${fmtDateTime(expiry)}',
-                          style: theme.textTheme.bodySmall),
-                    ],
-                    if (session.storageDegraded ||
-                        !session.storage.secureUsable)
-                      const _FeedbackText(
-                        'Aplikasi memakai penyimpanan cadangan untuk pengaturan. Anda mungkin perlu masuk kembali saat membuka aplikasi.',
-                        failed: true,
-                      ),
-                  ],
-                )),
-              ]),
-            ),
+            RowGroup(children: [
+              AppRow(
+                  leading: Icon(Icons.person_outline_rounded, color: muted),
+                  title:
+                      session.identity.isEmpty ? 'Akun Anda' : session.identity,
+                  subtitle: !session.isLoggedIn || expiry == null
+                      ? null
+                      : session.isTokenExpired
+                          ? 'Sesi kedaluwarsa'
+                          : 'Sesi hingga ${fmtDateTime(expiry)}',
+                  below:
+                      session.storageDegraded || !session.storage.secureUsable
+                          ? const _FeedbackText(
+                              'Aplikasi memakai penyimpanan cadangan untuk pengaturan. Anda mungkin perlu masuk kembali saat membuka aplikasi.',
+                              failed: true,
+                            )
+                          : null),
+              AppRow(
+                  leading: Icon(Icons.lock_outline_rounded, color: muted),
+                  title: 'Ganti kata sandi',
+                  trailing: Padding(
+                      padding: const EdgeInsets.only(right: AppSpace.sm),
+                      child: Icon(Icons.chevron_right_rounded, color: muted)),
+                  onTap: () => changePassword(context))
+            ]),
             const SizedBox(height: AppSpace.lg),
             Panel(
                 title: 'Tema aplikasi',
@@ -71,31 +67,19 @@ class PengaturanScreen extends StatelessWidget {
             if (diagnosticsAllowed)
               _AdvancedSettings(
                   debug: session.debugMode, json: session.showRawJson),
-            AppCard(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
-              child: Column(children: [
-                ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                  leading: const Icon(Icons.restart_alt_rounded),
-                  title: Text('Atur ulang pengaturan',
-                      style: theme.textTheme.titleSmall),
-                  subtitle: Text('Kembalikan tema dan koneksi ke setelan awal.',
-                      style: theme.textTheme.bodySmall),
-                  onTap: () => _reset(context),
-                ),
-                const Divider(indent: AppSpace.lg, endIndent: AppSpace.lg),
-                ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-                  leading: const Icon(Icons.logout_rounded),
-                  iconColor: theme.colorScheme.error,
-                  textColor: theme.colorScheme.error,
-                  title: const Text('Keluar'),
-                  onTap: onLogout,
-                ),
-              ]),
-            ),
+            RowGroup(children: [
+              AppRow(
+                leading: Icon(Icons.restart_alt_rounded, color: muted),
+                title: 'Atur ulang pengaturan',
+                subtitle: 'Tema dan koneksi kembali ke setelan awal',
+                onTap: () => _reset(context),
+              ),
+              AppRow(
+                leading: Icon(Icons.logout_rounded, color: muted),
+                title: 'Keluar',
+                onTap: onLogout,
+              ),
+            ]),
           ],
         );
       },
@@ -112,10 +96,51 @@ class PengaturanScreen extends StatelessWidget {
             'Log di perangkat akan dibersihkan. Transaksi dan kantong tetap tersimpan di server.',
         'Atur ulang');
     if (!confirmed || !context.mounted || session.token != token) return;
+    unawaited(api.logout());
     await session.clearAllUiData();
     AppStore.instance.invalidate();
     DebugLog.instance.clear();
   }
+}
+
+/// Server mengakhiri semua sesi setelah kata sandi berganti, jadi pengguna
+/// masuk lagi dengan kata sandi barunya.
+Future<void> changePassword(BuildContext context) async {
+  final session = SessionStore.instance;
+  final token = session.token;
+  final current = TextEditingController();
+  final next = TextEditingController();
+  final repeat = TextEditingController();
+  final messenger = ScaffoldMessenger.of(context);
+  final changed = await showFormSheet(context,
+      title: 'Ganti kata sandi',
+      note: 'Setelah diganti, Anda perlu masuk lagi di semua perangkat.',
+      submitLabel: 'Ganti kata sandi',
+      children: [
+        PasswordField(controller: current, label: 'Kata sandi saat ini'),
+        PasswordField(
+            controller: next,
+            label: 'Kata sandi baru',
+            isNew: true,
+            validator: (value) => value == current.text
+                ? 'Gunakan kata sandi yang berbeda.'
+                : null),
+        PasswordField(
+            controller: repeat,
+            label: 'Ulangi kata sandi baru',
+            validator: (value) =>
+                value == next.text ? null : 'Kata sandi belum sama.')
+      ], onSubmit: () async {
+    await api.changeOwnPassword(current.text, next.text);
+    return true;
+  });
+  if (!changed) return;
+  messenger.showSnackBar(const SnackBar(
+      content: Text('Kata sandi diganti. Masuk dengan kata sandi baru.')));
+  if (session.token != token) return;
+  await session.clearSession();
+  AppStore.instance.invalidate();
+  DebugLog.instance.clear();
 }
 
 Future<bool> _confirm(

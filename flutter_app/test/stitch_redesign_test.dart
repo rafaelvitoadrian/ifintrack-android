@@ -202,7 +202,7 @@ void main() {
       await tester.tap(find.descendant(
           of: find.byType(AppBar), matching: find.text('CashFlowDaily')));
       await tester.pumpAndSettle();
-      expect(find.text('Pilih Kantong'), findsOneWidget);
+      expect(find.text('Pilih kantong'), findsOneWidget);
       expect(find.textContaining(fmtMoney(15000000)), findsNothing);
       await tester.enterText(find.byType(TextField).last, 'Tab');
       tester.view.viewInsets = const FakeViewPadding(bottom: 695);
@@ -282,7 +282,7 @@ void main() {
           await _capture(tester, 'categories-${dark ? 'dark' : 'light'}');
           await tester.tap(find.text('Tambah'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Batal'));
+          await tester.tap(find.byTooltip('Tutup'));
           await tester.pumpAndSettle();
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
@@ -296,7 +296,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kantong').first);
       await tester.pumpAndSettle();
-      expect(find.text('Kantong Saya'), findsOneWidget);
+      expect(find.text('Kantong saya'), findsOneWidget);
       expect(AccessStore.instance.can('transaksi', 'initiate'), isTrue);
       expect(writes, 0);
     }

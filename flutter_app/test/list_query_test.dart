@@ -190,7 +190,7 @@ void main() {
       'limit': '25',
     });
     expect(find.text('Ringkasan 60 transaksi sesuai filter'), findsOneWidget);
-    expect(find.textContaining('123.\u200B456'), findsOneWidget);
+    expect(find.textContaining('123.456'), findsOneWidget);
     await tester.tap(find.text('Muat 25 lagi'));
     await _settle(tester);
     expect(find.text('50 dari 60 transaksi'), findsOneWidget);
@@ -216,7 +216,9 @@ void main() {
     expect(server.requests.single.queryParameters['search'], 'Belanja 6');
     expect(find.text('Ringkasan 2 transaksi sesuai filter'), findsOneWidget);
 
-    await tester.tap(find.text('Pengeluaran').last);
+    await tester.tap(find.text('Pengeluaran').first);
+    await _settle(tester);
+    await tester.tap(find.text('Semua waktu'));
     await _settle(tester);
     await tester.tap(find.text('Bulanan'));
     await _settle(tester);
@@ -237,7 +239,7 @@ void main() {
         .toList();
     expect(lists, hasLength(1));
     expect(lists.single.queryParameters['limit'], '4');
-    expect(find.textContaining('123.\u200B456'), findsOneWidget);
+    expect(find.textContaining('123.456'), findsOneWidget);
   });
 
   testWidgets('pocket total covers all pages; search reaches later pages',
@@ -250,7 +252,7 @@ void main() {
 
     await show(tester, const AccountScreen());
     expect(find.text('Total dari 30 kantong'), findsOneWidget);
-    expect(find.text('Rp3.\u200B000'), findsOneWidget);
+    expect(find.text('Rp3.000'), findsOneWidget);
     expect(find.text('Kantong 30'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Kantong 30');
     await tester.pump(const Duration(milliseconds: 350));
@@ -266,7 +268,7 @@ void main() {
     await show(tester, const KategoriScreen());
     expect(find.text('40 kategori di kantong ini'), findsOneWidget);
     expect(find.text('25 dari 40 kategori'), findsOneWidget);
-    await tester.tap(find.text('Pemasukan').at(1));
+    await tester.tap(find.textContaining('Pemasukan (').first);
     await _settle(tester);
     expect(server.requests.last.queryParameters['category_type'], '1');
     expect(find.text('Kategori 11'), findsNothing);

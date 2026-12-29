@@ -19,6 +19,10 @@ class AppColors {
   static const bgLight = Color(0xFFFAF9F4);
   static const cardLight = Colors.white;
   static const lineLight = Color(0xFFE7E4DC);
+
+  /// Tepi kolom isian: cukup kontras (3:1) tanpa lebih berat dari isinya.
+  static const fieldLight = Color(0xFF858F89);
+  static const fieldDark = Color(0xFF6B7BA8);
   static const textLight = Color(0xFF14251D);
   static const textMutedLight = Color(0xFF5B6862);
   static const bgDark = Color(0xFF070D1D);
@@ -56,10 +60,6 @@ const kBrandGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [Color(0xFF194F40), AppColors.green900, Color(0xFF103B30)]);
-const kAmberGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFBBF24), AppColors.amber]);
 const kHeroDarkGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
@@ -73,11 +73,27 @@ class AppSpace {
   static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0, xl = 20.0, xxl = 28.0;
 }
 
+/// Gerak pendek dan searah tujuannya: umpan balik sentuh, sheet, isi baru.
+/// Berpindah tab sengaja tidak dianimasikan karena dilakukan terus-menerus.
+class AppMotion {
+  static const press = Duration(milliseconds: 120);
+  static const quick = Duration(milliseconds: 180);
+  static const sheet = Duration(milliseconds: 280);
+  static const grow = Duration(milliseconds: 640);
+  static const easeOut = Cubic(.23, 1, .32, 1);
+  static const easeSheet = Cubic(.32, .72, 0, 1);
+
+  static bool reduced(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context) ||
+      MediaQuery.accessibleNavigationOf(context);
+}
+
 ThemeData _build(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final bg = dark ? AppColors.bgDark : AppColors.bgLight;
   final card = dark ? AppColors.cardDark : AppColors.cardLight;
   final line = dark ? AppColors.lineDark : AppColors.lineLight;
+  final field = dark ? AppColors.fieldDark : AppColors.fieldLight;
   final text = dark ? AppColors.textDark : AppColors.textLight;
   final muted = dark ? AppColors.textMutedDark : AppColors.textMutedLight;
   final primary = dark ? AppColors.amber : AppColors.green900;
@@ -118,7 +134,9 @@ ThemeData _build(Brightness brightness) {
           fontSize: size,
           fontWeight: weight,
           color: color ?? text,
-          height: height);
+          height: height,
+          // Jarak huruf bawaan Material terlalu renggang untuk Plus Jakarta Sans.
+          letterSpacing: size >= 24 ? -.5 : 0);
   final focus = ButtonStyle(
       side: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.focused)
@@ -182,7 +200,7 @@ ThemeData _build(Brightness brightness) {
                     borderRadius: BorderRadius.circular(AppRadius.md)))
             .copyWith(
                 side: WidgetStateProperty.resolveWith((states) => BorderSide(
-                    color: muted,
+                    color: states.contains(WidgetState.focused) ? text : field,
                     width: states.contains(WidgetState.focused) ? 2 : 1)))),
     textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -200,16 +218,16 @@ ThemeData _build(Brightness brightness) {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         hintStyle: type(14, FontWeight.w400, color: muted),
-        labelStyle: type(13, FontWeight.w600, color: muted),
-        floatingLabelStyle: type(13, FontWeight.w600, color: primary),
+        labelStyle: type(14, FontWeight.w600, color: muted),
+        floatingLabelStyle: type(14, FontWeight.w600, color: primary),
         prefixIconColor: muted,
         suffixIconColor: muted,
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            borderSide: BorderSide(color: muted)),
+            borderSide: BorderSide(color: field)),
         enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            borderSide: BorderSide(color: muted)),
+            borderSide: BorderSide(color: field)),
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
             borderSide: BorderSide(color: primary, width: 2)),
@@ -261,6 +279,9 @@ ThemeData _build(Brightness brightness) {
         backgroundColor: dark ? AppColors.cardDark2 : const Color(0xFFF2F1EB),
         side: BorderSide.none,
         labelStyle: type(12, FontWeight.w600),
+        secondaryLabelStyle: type(12, FontWeight.w600, color: onPrimary),
+        selectedColor: primary,
+        showCheckmark: false,
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
     listTileTheme: ListTileThemeData(
@@ -282,12 +303,6 @@ ThemeData _build(Brightness brightness) {
 
 ThemeData lightTheme() => _build(Brightness.light);
 ThemeData darkTheme() => _build(Brightness.dark);
-const colorIncome = AppColors.income;
-const colorExpense = AppColors.expense;
-const colorWarn = AppColors.warn;
-const colorInfo = AppColors.info;
-const colorAmber = AppColors.amber;
-
 Color toneColor(BuildContext context, String tone) {
   final dark = isDarkMode(context);
   return switch (tone) {
@@ -334,10 +349,3 @@ Color toneSoft(BuildContext context, String tone) =>
     toneColor(context, tone).withValues(alpha: isDarkMode(context) ? .16 : .09);
 bool isDarkMode(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
-List<BoxShadow> softShadow(BuildContext context, {double y = 8}) => [
-      BoxShadow(
-          color:
-              Colors.black.withValues(alpha: isDarkMode(context) ? .15 : .05),
-          blurRadius: y * 1.3,
-          offset: Offset(0, y * .35)),
-    ];

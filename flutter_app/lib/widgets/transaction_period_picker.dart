@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import '../theme.dart';
 import '../util/format.dart';
 import '../util/transaction_filters.dart';
+
+import 'app_sheet.dart';
 
 class TransactionPeriodPicker extends StatelessWidget {
   final TransactionPeriod period;
@@ -53,6 +56,7 @@ class TransactionPeriodPicker extends StatelessWidget {
                       DropdownButtonFormField<int>(
                           initialValue: year,
                           isExpanded: true,
+                          style: Theme.of(context).textTheme.bodyMedium,
                           decoration: const InputDecoration(labelText: 'Tahun'),
                           items: [
                             for (var y = 2000; y <= 2100; y++)
@@ -64,6 +68,7 @@ class TransactionPeriodPicker extends StatelessWidget {
                         DropdownButtonFormField<int>(
                             initialValue: month,
                             isExpanded: true,
+                            style: Theme.of(context).textTheme.bodyMedium,
                             decoration:
                                 const InputDecoration(labelText: 'Bulan'),
                             items: [
@@ -123,65 +128,65 @@ class TransactionPeriodPicker extends StatelessWidget {
       TransactionPeriod.week || TransactionPeriod.range => '$start – $end',
       _ => start,
     };
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Wrap(spacing: 6, runSpacing: 2, children: [
-        for (final entry in labels.entries)
-          ChoiceChip(
-              label: Text(entry.value),
-              selected: period == entry.key,
-              onSelected: (_) {
-                if (entry.key == TransactionPeriod.range) {
-                  _pick(context, entry.key);
-                } else {
-                  onChanged(entry.key, anchor, null);
-                }
-              })
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Flexible(
+            child: TextButton.icon(
+                style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsetsDirectional.only(end: AppSpace.lg)),
+                onPressed: () => _choose(context),
+                icon: const Icon(Icons.date_range_rounded, size: AppSpace.xl),
+                label: Text(labels[period]!))),
+        Flexible(
+            child: PopupMenuButton<bool>(
+          tooltip: 'Urutan waktu',
+          initialValue: newestFirst,
+          onSelected: onSort,
+          itemBuilder: (_) => [
+            CheckedPopupMenuItem(
+                value: true,
+                checked: newestFirst,
+                child: const Text('Terbaru dahulu')),
+            CheckedPopupMenuItem(
+                value: false,
+                checked: !newestFirst,
+                child: const Text('Terlama dahulu'))
+          ],
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.swap_vert_rounded, size: AppSpace.xl, color: muted),
+                const SizedBox(width: AppSpace.xs),
+                Flexible(
+                    child: Text(
+                        newestFirst ? 'Terbaru dahulu' : 'Terlama dahulu',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(color: muted)))
+              ])),
+        )),
       ]),
       if (period != TransactionPeriod.all)
-        Row(children: [
-          if (period != TransactionPeriod.range)
-            IconButton(
-                tooltip: 'Periode sebelumnya',
-                onPressed: () => _shift(-1),
-                icon: const Icon(Icons.chevron_left_rounded)),
-          Expanded(
-              child: TextButton.icon(
-                  onPressed: () => _pick(context, period),
-                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                  label: Text(label, textAlign: TextAlign.center))),
-          if (period != TransactionPeriod.range)
-            IconButton(
-                tooltip: 'Periode berikutnya',
-                onPressed: () => _shift(1),
-                icon: const Icon(Icons.chevron_right_rounded)),
-        ]),
-      Align(
-          alignment: Alignment.centerRight,
-          child: PopupMenuButton<bool>(
-            tooltip: 'Urutan waktu',
-            initialValue: newestFirst,
-            onSelected: onSort,
-            itemBuilder: (_) => [
-              CheckedPopupMenuItem(
-                  value: true,
-                  checked: newestFirst,
-                  child: const Text('Terbaru dahulu')),
-              CheckedPopupMenuItem(
-                  value: false,
-                  checked: !newestFirst,
-                  child: const Text('Terlama dahulu'))
-            ],
-            child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.sort_rounded, size: 18),
-                  const SizedBox(width: 8),
-                  Flexible(
-                      child: Text(
-                          newestFirst ? 'Terbaru dahulu' : 'Terlama dahulu'))
-                ])),
-          )),
+        PeriodBar(
+            label: label,
+            onPick: () => _pick(context, period),
+            onPrevious:
+                period == TransactionPeriod.range ? null : () => _shift(-1),
+            onNext: period == TransactionPeriod.range ? null : () => _shift(1))
     ]);
+  }
+
+  Future<void> _choose(BuildContext context) async {
+    final next = await showOptionSheet(context,
+        title: 'Periode transaksi', options: labels, selected: period);
+    if (next == null || !context.mounted) return;
+    if (next == TransactionPeriod.range) {
+      await _pick(context, next);
+    } else {
+      onChanged(next, anchor, null);
+    }
   }
 }

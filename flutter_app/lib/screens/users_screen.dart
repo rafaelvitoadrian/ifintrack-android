@@ -13,6 +13,7 @@ import '../service/session_store.dart';
 import '../util/format.dart';
 import '../util/list_page.dart';
 import '../theme.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/paged_rows.dart';
 
@@ -75,7 +76,6 @@ class _UsersScreenState extends State<UsersScreen> {
     final name = TextEditingController();
     final username = TextEditingController();
     final email = TextEditingController();
-    final form = GlobalKey<FormState>();
     final password = TextEditingController();
     final profiles = <int, String>{};
     for (final profile in AccessStore.instance.profiles) {
@@ -88,99 +88,62 @@ class _UsersScreenState extends State<UsersScreen> {
     }
     final selectedProfiles = <int>{};
     var activation = 1;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tambah pengguna'),
-        content: SingleChildScrollView(
-          child: Form(
-              key: form,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextFormField(
-                    controller: name,
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Isi nama pengguna.'
-                        : null,
-                    decoration: const InputDecoration(labelText: 'Nama *')),
-                const SizedBox(height: 8),
-                TextField(
-                    controller: username,
-                    decoration: const InputDecoration(
-                        labelText: 'Username (boleh kosong)')),
-                const SizedBox(height: 8),
-                TextFormField(
-                    controller: email,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Isi email pengguna.'
-                        : null,
-                    decoration: const InputDecoration(
-                        labelText: 'Email * (identitas login)')),
-                const SizedBox(height: 8),
-                TextFormField(
-                    controller: password,
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Isi kata sandi.' : null,
-                    obscureText: true,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      labelText: 'Kata sandi *',
-                    )),
-                const SizedBox(height: 8),
-                if (profiles.isNotEmpty)
-                  StatefulBuilder(
-                      builder: (context, updateSelection) => ExpansionTile(
-                              title: const Text('Profil izin'),
-                              subtitle: Text(
-                                selectedProfiles.isEmpty
-                                    ? 'Belum dipilih'
-                                    : '${selectedProfiles.length} dipilih',
-                              ),
-                              tilePadding: EdgeInsets.zero,
-                              children: [
-                                for (final entry in profiles.entries)
-                                  CheckboxListTile(
-                                      title: Text(entry.value),
-                                      value:
-                                          selectedProfiles.contains(entry.key),
-                                      onChanged: (selected) =>
-                                          updateSelection(() {
-                                            if (selected == true) {
-                                              selectedProfiles.add(entry.key);
-                                            } else {
-                                              selectedProfiles
-                                                  .remove(entry.key);
-                                            }
-                                          })),
-                              ])),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  initialValue: activation,
-                  decoration: const InputDecoration(labelText: 'Status awal'),
-                  items: kActivationLabels.entries
-                      .map((l) =>
-                          DropdownMenuItem(value: l.key, child: Text(l.value)))
-                      .toList(),
-                  onChanged: (v) => activation = v ?? 1,
-                ),
-              ])),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
-          FilledButton(
-              onPressed: () {
-                if (form.currentState!.validate()) Navigator.pop(context, true);
-              },
-              child: const Text('Buat pengguna')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    try {
+    final created = await showFormSheet(context,
+        title: 'Tambah pengguna',
+        submitLabel: 'Buat pengguna',
+        children: [
+          TextFormField(
+              controller: name,
+              validator: requiredField('Isi nama pengguna.'),
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Nama *')),
+          TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              validator: requiredField('Isi email pengguna.'),
+              decoration: const InputDecoration(
+                  labelText: 'Email *', helperText: 'Dipakai untuk masuk')),
+          TextField(
+              controller: username,
+              decoration:
+                  const InputDecoration(labelText: 'Nama pengguna (opsional)')),
+          PasswordField(
+              controller: password, label: 'Kata sandi *', isNew: true),
+          if (profiles.isNotEmpty)
+            StatefulBuilder(
+                builder: (context, updateSelection) => ExpansionTile(
+                        title: const Text('Profil izin'),
+                        subtitle: Text(
+                          selectedProfiles.isEmpty
+                              ? 'Belum dipilih'
+                              : '${selectedProfiles.length} dipilih',
+                        ),
+                        tilePadding: EdgeInsets.zero,
+                        children: [
+                          for (final entry in profiles.entries)
+                            CheckboxListTile(
+                                title: Text(entry.value),
+                                value: selectedProfiles.contains(entry.key),
+                                onChanged: (selected) => updateSelection(() {
+                                      if (selected == true) {
+                                        selectedProfiles.add(entry.key);
+                                      } else {
+                                        selectedProfiles.remove(entry.key);
+                                      }
+                                    })),
+                        ])),
+          DropdownButtonFormField<int>(
+            isExpanded: true,
+            style: Theme.of(context).textTheme.bodyMedium,
+            initialValue: activation,
+            decoration: const InputDecoration(labelText: 'Status awal'),
+            items: kActivationLabels.entries
+                .map(
+                    (l) => DropdownMenuItem(value: l.key, child: Text(l.value)))
+                .toList(),
+            onChanged: (v) => activation = v ?? 1,
+          ),
+        ], onSubmit: () async {
       await api.createUser({
         'name': name.text,
         'username': username.text,
@@ -191,11 +154,11 @@ class _UsersScreenState extends State<UsersScreen> {
         ],
         'activationType': activation,
       });
-      _snack('Pengguna berhasil dibuat.');
-      _reload();
-    } on Object catch (e) {
-      _snack(safeErrorText(e), error: true);
-    }
+      return true;
+    });
+    if (!created) return;
+    _snack('Pengguna berhasil dibuat.');
+    _reload();
   }
 
   Future<void> _openEdit(Map<String, dynamic> row) async {
@@ -212,27 +175,28 @@ class _UsersScreenState extends State<UsersScreen> {
     final email = TextEditingController(text: '${fresh['email'] ?? ''}');
     var activation =
         toNumSafe('${fresh['identActivationType'] ?? ''}')?.toInt() ?? 1;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ubah pengguna'),
-        content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+    if (!mounted) return;
+    final saved = await showFormSheet(context,
+        title: 'Ubah pengguna',
+        submitLabel: 'Simpan',
+        children: [
           Callout(tone: 'warn', text: kNotes['userUpdateBreaksPassword']!),
-          TextField(
+          TextFormField(
               controller: name,
+              validator: requiredField('Isi nama pengguna.'),
               decoration: const InputDecoration(labelText: 'Nama *')),
-          const SizedBox(height: 8),
+          TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              validator: requiredField('Isi email pengguna.'),
+              decoration: const InputDecoration(labelText: 'Email *')),
           TextField(
               controller: username,
-              decoration: const InputDecoration(labelText: 'Username')),
-          const SizedBox(height: 8),
-          TextField(
-              controller: email,
-              decoration: const InputDecoration(labelText: 'Email *')),
-          const SizedBox(height: 8),
+              decoration:
+                  const InputDecoration(labelText: 'Nama pengguna (opsional)')),
           DropdownButtonFormField<int>(
             isExpanded: true,
+            style: Theme.of(context).textTheme.bodyMedium,
             initialValue:
                 kActivationLabels.containsKey(activation) ? activation : null,
             decoration: const InputDecoration(labelText: 'Status'),
@@ -242,36 +206,22 @@ class _UsersScreenState extends State<UsersScreen> {
                 .toList(),
             onChanged: (v) => activation = v ?? 1,
           ),
-        ])),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Batal')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Simpan')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    if (self) {
-      final proceed = await _confirm('Konfirmasi edit akun sendiri',
-          'Anda akan mengubah akun sendiri. Pastikan Anda bisa masuk dengan identitas baru.',
-          confirmLabel: 'Lanjutkan');
-      if (!proceed) return;
-    }
-    try {
+        ], onSubmit: () async {
+      if (self &&
+          !await _confirm('Ubah akun sendiri?',
+              'Pastikan Anda bisa masuk dengan identitas baru.',
+              confirmLabel: 'Lanjutkan')) return false;
       await api.updateUser(fresh, {
         'name': name.text,
         'username': username.text,
         'email': email.text,
         'activationType': activation,
       });
-      _snack('Data pengguna diperbarui.');
-      _reload();
-    } on Object catch (e) {
-      _snack(safeErrorText(e), error: true);
-    }
+      return true;
+    });
+    if (!saved) return;
+    _snack('Data pengguna diperbarui.');
+    _reload();
   }
 
   /// Detail user: GET by-id (fallback ke baris list bila body kosong).
@@ -282,36 +232,22 @@ class _UsersScreenState extends State<UsersScreen> {
       if (detail != null) fresh = detail;
     } catch (_) {}
     if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Detail pengguna'),
-        content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-          KvList(pairs: [
-            ('Nama', '${fresh['name'] ?? 'Belum ada'}'),
-            ('Email', '${fresh['email'] ?? 'Belum ada'}'),
-            ('Username', '${fresh['username'] ?? 'Belum ada'}'),
-            ('Status', activationLabel(fresh['identActivationType'])),
-            ('Dibuat', fmtDateTime(effectiveDate(fresh))),
-          ]),
-          const SizedBox(height: 8),
-          RawJsonSection(value: fresh),
-        ])),
-        actions: [
-          if (AccessStore.instance.can('users', 'initiate'))
-            TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _openEdit(fresh);
-                },
-                child: const Text('Ubah')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Tutup')),
+    await showDetailSheet(context,
+        title: 'Detail pengguna',
+        name: '${fresh['name'] ?? 'Tanpa nama'}',
+        pairs: [
+          ('Email', '${fresh['email'] ?? 'Belum ada'}'),
+          ('Nama pengguna', '${fresh['username'] ?? 'Belum ada'}'),
+          ('Status', activationLabel(fresh['identActivationType'])),
+          ('Dibuat', fmtDateTime(effectiveDate(fresh))),
         ],
-      ),
-    );
+        raw: fresh,
+        secondary: AccessStore.instance.can('users', 'initiate')
+            ? (
+                'Ubah',
+                () => _openEdit(fresh),
+              )
+            : null);
   }
 
   Future<void> _handleDelete(Map<String, dynamic> row) async {
@@ -328,13 +264,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   void _snack(String message, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(safeErrorText(message),
-            style: error
-                ? TextStyle(color: Theme.of(context).colorScheme.onError)
-                : null),
-        backgroundColor: error ? Theme.of(context).colorScheme.error : null));
+    if (mounted) showSnack(context, message, error: error);
   }
 
   @override
@@ -344,12 +274,12 @@ class _UsersScreenState extends State<UsersScreen> {
     final scheme = Theme.of(context).colorScheme;
     return RefreshIndicator(
         onRefresh: _reload,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(padding: kScreenPadding, children: [
           PageHeader(title: 'Pengguna', actions: [
             if (canEdit)
               FilledButton.icon(
                   onPressed: _openCreate,
-                  icon: const Icon(Icons.add, size: 18),
+                  icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Tambah'))
           ]),
           ListSearchField(
@@ -365,6 +295,7 @@ class _UsersScreenState extends State<UsersScreen> {
               loadingText: 'Memuat pengguna…',
               noun: 'pengguna',
               empty: EmptyState(
+                  icon: Icons.people_alt_outlined,
                   text: _search.trim().isEmpty
                       ? 'Belum ada pengguna.'
                       : 'Tidak ada pengguna yang cocok.',
@@ -375,68 +306,46 @@ class _UsersScreenState extends State<UsersScreen> {
                 final u = _list.rows[i];
                 final self = _isCurrentUser(u);
                 final name = '${u['name'] ?? u['email'] ?? '(tanpa nama)'}';
-                return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: AppCard(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-                        onTap: () => _openDetail(u),
-                        child: Row(children: [
-                          if (MediaQuery.textScalerOf(context).scale(1) <=
-                              1.3) ...[
-                            ExcludeSemantics(
-                                child: CircleAvatar(
-                                    backgroundColor: scheme.primaryContainer,
-                                    foregroundColor: scheme.onPrimaryContainer,
-                                    child: Text(_initials(name),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                                color: scheme
-                                                    .onPrimaryContainer)))),
-                            const SizedBox(width: AppSpace.md)
-                          ],
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style:
-                                        Theme.of(context).textTheme.titleSmall),
-                                if (self) const ToneBadge('Anda', tone: 'info'),
-                                if (u['email'] != null || u['username'] != null)
-                                  Text(
-                                      [u['email'], u['username']]
-                                          .whereType<String>()
-                                          .where((s) => s.isNotEmpty)
-                                          .join(' · '),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style:
-                                          Theme.of(context).textTheme.bodySmall)
-                              ])),
-                          if (canEdit)
-                            PopupMenuButton<String>(
-                                tooltip: 'Kelola $name',
-                                onSelected: (action) {
-                                  if (action == 'edit') _openEdit(u);
-                                  if (action == 'delete') _handleDelete(u);
-                                },
-                                itemBuilder: (_) => [
-                                      const PopupMenuItem(
-                                          value: 'edit', child: Text('Ubah')),
-                                      // Server mewajibkan level Approve dan
-                                      // menolak menghapus akun sendiri.
-                                      if (canDelete && !self)
-                                        PopupMenuItem(
-                                            value: 'delete',
-                                            child: Text('Hapus',
-                                                style: TextStyle(
-                                                    color: scheme.error)))
-                                    ])
-                        ])));
+                return AppRow(
+                    onTap: () => _openDetail(u),
+                    leading: MediaQuery.textScalerOf(context).scale(1) > 1.3
+                        ? null
+                        : ExcludeSemantics(
+                            child: CircleAvatar(
+                                backgroundColor: scheme.primaryContainer,
+                                child: Text(_initials(name),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                            color:
+                                                scheme.onPrimaryContainer)))),
+                    title: name,
+                    badge: self ? const ToneBadge('Anda', tone: 'info') : null,
+                    subtitle: [u['email'], u['username']]
+                        .whereType<String>()
+                        .where((s) => s.isNotEmpty)
+                        .join(' · '),
+                    trailing: !canEdit
+                        ? null
+                        : PopupMenuButton<String>(
+                            tooltip: 'Kelola $name',
+                            onSelected: (action) {
+                              if (action == 'edit') _openEdit(u);
+                              if (action == 'delete') _handleDelete(u);
+                            },
+                            itemBuilder: (_) => [
+                                  const PopupMenuItem(
+                                      value: 'edit', child: Text('Ubah')),
+                                  // Server mewajibkan level Approve dan
+                                  // menolak menghapus akun sendiri.
+                                  if (canDelete && !self)
+                                    PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Hapus',
+                                            style:
+                                                TextStyle(color: scheme.error)))
+                                ]));
               })
         ]));
   }

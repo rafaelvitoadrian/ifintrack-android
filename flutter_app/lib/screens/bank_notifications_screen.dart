@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
+
 import '../features.dart';
 
 import '../service/access_store.dart';
@@ -8,7 +10,8 @@ import '../store/app_store.dart';
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
-import '../widgets/brand.dart';
+import '../widgets/app_sheet.dart';
+import '../widgets/brand.dart' show MenuIcon;
 import '../widgets/category_selector.dart';
 import '../widgets/common.dart';
 
@@ -20,12 +23,9 @@ bool get canUseBankInbox =>
 
 Future<void> showBankNotificationEditor(
         BuildContext context, BankNotificationItem item) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => BankNotificationEditor(item: item),
+    showAppSheet<void>(
+      context,
+      (_) => BankNotificationEditor(item: item),
     );
 
 class BankNotificationsScreen extends StatefulWidget {
@@ -96,191 +96,140 @@ class _BankNotificationsScreenState extends State<BankNotificationsScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Notifikasi bank')),
-        body: SafeArea(
-            child: ContentWidth(
-                child: ListenableBuilder(
-          listenable: _service,
-          builder: (context, _) {
-            final items = _service.items
-                .where((e) => _history ? !e.isPending : e.isPending)
-                .toList();
-            return RefreshIndicator(
-                onRefresh: _service.refresh,
-                child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                    children: [
-                      const PageHeader(
-                          title: 'Draf transaksi',
-                          subtitle:
-                              'Periksa nominal, pilih rekening, lalu simpan.'),
-                      AppCard(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                            SwitchListTile.adaptive(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('Tangkap notifikasi'),
-                                subtitle: Text(_service.enabled
-                                    ? 'OCTO · myBCA · BCA mobile'
-                                    : 'Buat draf dari notifikasi OCTO atau BCA'),
-                                value: _service.enabled,
-                                onChanged: _service.supported && canUseBankInbox
-                                    ? _enable
-                                    : null),
-                            if (_service.enabled &&
-                                !_service.permissionGranted) ...[
-                              const Text(
-                                  'Akses notifikasi Android belum aktif.'),
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                  onPressed: _service.openSettings,
-                                  icon: const Icon(Icons.settings_outlined),
-                                  label: const Text('Buka akses notifikasi')),
-                            ],
-                            if (_service.protection == 'private_storage')
-                              const Padding(
-                                  padding: EdgeInsets.only(bottom: 8),
-                                  child: Text(
-                                      'Perangkat ini memakai kunci lokal di penyimpanan privat aplikasi karena Android Keystore tidak tersedia.')),
-                            if (!_service.supported)
-                              const Text(
-                                  'Penangkapan notifikasi tersedia pada Android.'),
-                            if (_service.enabled &&
-                                !_service.notificationsGranted)
-                              TextButton.icon(
-                                  onPressed:
-                                      _service.requestNotificationPermission,
-                                  icon: const Icon(
-                                      Icons.notifications_active_outlined),
-                                  label: const Text(
-                                      'Izinkan pengingat iFintrack')),
-                            if (_service.enabled &&
-                                _service.permissionGranted &&
-                                !_service.connected)
-                              const Text(
-                                  'Menunggu Android menghubungkan pembaca notifikasi. Buka kembali akses notifikasi bila belum terhubung.'),
-                            if (_service.queueFull)
-                              const Callout(
-                                  tone: 'warn',
-                                  text:
-                                      'Penyimpanan antrean penuh. Selesaikan draf yang tertunda agar notifikasi baru dapat ditangkap.'),
-                            const SizedBox(height: 8),
-                            Text(
-                                'Saat aplikasi tertutup, ketuk notifikasi iFintrack untuk memilih rekening. '
-                                'Jika internet buruk, draf tetap tersedia di sini.',
-                                style: Theme.of(context).textTheme.bodySmall),
-                          ])),
-                      if (_service.error != null)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Callout(
-                                tone: 'error',
-                                text: safeErrorText(_service.error))),
-                      const SizedBox(height: 16),
-                      Wrap(spacing: 8, children: [
-                        ChoiceChip(
-                            label: Text(
-                                'Perlu diperiksa (${_service.pendingCount})'),
-                            selected: !_history,
-                            onSelected: (_) => setState(() {
-                                  _history = false;
-                                  _shown = 30;
-                                })),
-                        ChoiceChip(
-                            label: const Text('Selesai'),
-                            selected: _history,
-                            onSelected: (_) => setState(() {
-                                  _history = true;
-                                  _shown = 30;
-                                })),
-                      ]),
-                      const SizedBox(height: 12),
-                      if (_service.loading) const LinearProgressIndicator(),
-                      if (items.isEmpty && !_service.loading)
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32),
-                            child: EmptyState(
+      appBar: AppBar(title: const Text('Notifikasi bank')),
+      body: SafeArea(
+          child: ContentWidth(
+              child: ListenableBuilder(
+                  listenable: _service,
+                  builder: (context, _) {
+                    final items = _service.items
+                        .where((e) => _history ? !e.isPending : e.isPending)
+                        .toList();
+                    return RefreshIndicator(
+                        onRefresh: _service.refresh,
+                        child: ListView(padding: kScreenPadding, children: [
+                          AppCard(
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('Tangkap notifikasi'),
+                                    subtitle: Text(_service.enabled
+                                        ? 'OCTO · myBCA · BCA mobile'
+                                        : 'Buat draf dari notifikasi OCTO atau BCA'),
+                                    value: _service.enabled,
+                                    onChanged:
+                                        _service.supported && canUseBankInbox
+                                            ? _enable
+                                            : null),
+                                if (_service.enabled &&
+                                    !_service.permissionGranted) ...[
+                                  const Text(
+                                      'Akses notifikasi Android belum aktif.'),
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                      onPressed: _service.openSettings,
+                                      icon: const Icon(Icons.settings_outlined),
+                                      label:
+                                          const Text('Buka akses notifikasi')),
+                                ],
+                                if (_service.protection == 'private_storage')
+                                  const Padding(
+                                      padding: EdgeInsets.only(bottom: 8),
+                                      child: Text(
+                                          'Perangkat ini memakai kunci lokal di penyimpanan privat aplikasi karena Android Keystore tidak tersedia.')),
+                                if (!_service.supported)
+                                  const Text(
+                                      'Penangkapan notifikasi tersedia pada Android.'),
+                                if (_service.enabled &&
+                                    !_service.notificationsGranted)
+                                  TextButton.icon(
+                                      onPressed: _service
+                                          .requestNotificationPermission,
+                                      icon: const Icon(
+                                          Icons.notifications_active_outlined),
+                                      label: const Text(
+                                          'Izinkan pengingat iFintrack')),
+                                if (_service.enabled &&
+                                    _service.permissionGranted &&
+                                    !_service.connected)
+                                  const Text(
+                                      'Menunggu Android menghubungkan pembaca notifikasi. Buka kembali akses notifikasi bila belum terhubung.'),
+                                if (_service.queueFull)
+                                  const Callout(
+                                      tone: 'warn',
+                                      text:
+                                          'Penyimpanan antrean penuh. Selesaikan draf yang tertunda agar notifikasi baru dapat ditangkap.'),
+                                Text(
+                                    'Draf tetap tersimpan di perangkat ini walau internet sedang buruk.',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall),
+                              ])),
+                          if (_service.error != null)
+                            Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Callout(
+                                    tone: 'error',
+                                    text: safeErrorText(_service.error))),
+                          const SizedBox(height: AppSpace.xxl),
+                          const SectionHeader(title: 'Draf transaksi'),
+                          const SizedBox(height: AppSpace.sm),
+                          FilterChips(
+                              options: {
+                                'pending':
+                                    'Perlu diperiksa (${_service.pendingCount})',
+                                'done': 'Selesai'
+                              },
+                              selected: _history ? 'done' : 'pending',
+                              onSelected: (v) => setState(() {
+                                    _history = v == 'done';
+                                    _shown = 30;
+                                  })),
+                          const SizedBox(height: AppSpace.md),
+                          if (_service.loading && items.isEmpty)
+                            const LoadingRows(label: 'Memuat draf…'),
+                          if (items.isEmpty && !_service.loading)
+                            EmptyState(
                                 icon: Icons.notifications_none_rounded,
                                 text: _history
                                     ? 'Belum ada notifikasi yang diselesaikan.'
-                                    : 'Belum ada transaksi bank yang perlu diperiksa.')),
-                      for (final item in items.take(_shown))
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: AppCard(
-                                child: InkWell(
-                                    borderRadius: BorderRadius.circular(18),
-                                    onTap: () => showBankNotificationEditor(
-                                        context, item),
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          Row(children: [
-                                            MenuIcon(
-                                                icon: Icons
-                                                    .account_balance_rounded,
-                                                color: item.bank
-                                                        .toUpperCase()
-                                                        .contains('OCTO')
-                                                    ? AppColors.expense
-                                                    : AppColors.blue),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                                child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                  Text(item.bank,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .titleSmall),
-                                                  Text(_date(item.occurredAt),
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .bodySmall),
-                                                ])),
-                                            const Icon(
-                                                Icons.chevron_right_rounded),
-                                          ]),
-                                          const SizedBox(height: 12),
-                                          Text(fmtMoney(item.amount),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleLarge
-                                                  ?.copyWith(
-                                                      color: item.direction == 1
-                                                          ? AppColors.income
-                                                          : item.direction == 2
-                                                              ? AppColors
-                                                                  .expense
-                                                              : null)),
-                                          const SizedBox(height: 4),
-                                          Text(item.description,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis),
-                                          const SizedBox(height: 8),
-                                          Text(_stateLabel(item.state),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .labelMedium),
-                                          if (item.duplicateCount > 0)
-                                            Text(
-                                                '${item.duplicateCount} notifikasi ulang digabung',
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodySmall),
-                                        ])))),
-                      if (items.length > _shown)
-                        OutlinedButton(
-                            onPressed: () => setState(() => _shown += 30),
-                            child: const Text('Tampilkan 30 lainnya')),
-                    ]));
-          },
-        ))),
-      );
+                                    : 'Belum ada transaksi bank yang perlu diperiksa.'),
+                          if (items.isNotEmpty)
+                            RowGroup(children: [
+                              for (final item in items.take(_shown))
+                                _DraftRow(item: item)
+                            ]),
+                          if (items.length > _shown)
+                            OutlinedButton(
+                                onPressed: () => setState(() => _shown += 30),
+                                child: const Text('Tampilkan 30 lainnya'))
+                        ]));
+                  }))));
+}
+
+class _DraftRow extends StatelessWidget {
+  final BankNotificationItem item;
+  const _DraftRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) => AppRow(
+      onTap: () => showBankNotificationEditor(context, item),
+      leading: MenuIcon(
+          icon: Icons.account_balance_outlined,
+          color: Theme.of(context).colorScheme.primary),
+      title: item.description,
+      subtitle: [
+        '${item.bank} · ${_date(item.occurredAt)}',
+        _stateLabel(item.state),
+        if (item.duplicateCount > 0)
+          '${item.duplicateCount} notifikasi ulang digabung'
+      ].join('\n'),
+      subtitleLines: 3,
+      value: '${item.direction == 1 ? '+' : item.direction == 2 ? '−' : ''}'
+          '${fmtMoney(item.amount, wrap: true)}',
+      valueColor: item.direction == 1 ? toneColor(context, 'income') : null);
 }
 
 String _date(DateTime date) => '${date.day}/${date.month}/${date.year} '
@@ -395,6 +344,7 @@ class _BankNotificationEditorState extends State<BankNotificationEditor> {
         final result = await _service.submit(_item);
         if (!mounted) return;
         if (_item.state == 'saved') {
+          HapticFeedback.lightImpact();
           AppStore.instance.refresh(notify: true);
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(result.message)));
@@ -420,176 +370,142 @@ class _BankNotificationEditorState extends State<BankNotificationEditor> {
     final choices = {for (final a in _accounts) '${a['id']}': a};
     return PopScope(
         canPop: !_busy,
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .88,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-                20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    Expanded(
-                        child: Text('Periksa transaksi ${item.bank}',
-                            style: Theme.of(context).textTheme.titleLarge)),
-                    IconButton(
-                        tooltip: 'Tutup',
-                        onPressed: _busy ? null : () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded)),
-                  ]),
-                  Text(_date(item.occurredAt),
-                      style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 18),
-                  Text(fmtMoney(item.amount),
-                      style: Theme.of(context).textTheme.headlineMedium),
-                  if (item.fee > 0)
-                    Text('Biaya administrasi: ${fmtMoney(item.fee)}. '
-                        'Nominal di atas belum termasuk biaya; catat biaya secara terpisah.'),
-                  const SizedBox(height: 12),
-                  Text(_stateLabel(item.state)),
-                  if (item.state == 'uncertain')
-                    const Padding(
-                        padding: EdgeInsets.only(top: 10),
-                        child: Callout(
-                            tone: 'warn',
-                            text: 'Respons penyimpanan sebelumnya belum pasti. '
-                                'Periksa status di server terlebih dahulu. Aplikasi tidak mengirim ulang transaksi yang sama.')),
-                  if (item.possibleDuplicateId.isNotEmpty)
-                    CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title:
-                            const Text('Saya sudah memeriksa transaksi serupa'),
-                        subtitle: const Text(
-                            'Nominal/keterangan menyerupai notifikasi lain. Centang hanya jika ini transaksi berbeda.'),
-                        value: _duplicateReviewed,
-                        onChanged: _editable
-                            ? (v) =>
-                                setState(() => _duplicateReviewed = v == true)
-                            : null),
-                  const SizedBox(height: 14),
-                  const Text('Jenis transaksi'),
-                  Wrap(spacing: 8, children: [
-                    for (final choice in [(1, 'Pemasukan'), (2, 'Pengeluaran')])
-                      ChoiceChip(
-                          label: Text(choice.$2),
-                          selected: _direction == choice.$1,
-                          onSelected: _editable
-                              ? (_) => setState(() {
-                                    _direction = choice.$1;
-                                    _categoryId = '';
-                                  })
-                              : null),
-                  ]),
-                  if (_direction == 0)
-                    const Text(
-                        'Pilih pemasukan atau pengeluaran setelah memeriksa notifikasi bank.'),
-                  const SizedBox(height: 14),
-                  if (_loading) const LinearProgressIndicator(),
-                  DropdownButtonFormField<String>(
-                    initialValue: _accountId.isEmpty ? null : _accountId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                        labelText: 'Rekening tujuan pencatatan',
-                        prefixIcon:
-                            Icon(Icons.account_balance_wallet_outlined)),
-                    items: [
-                      if (_accountId.isNotEmpty &&
-                          !choices.containsKey(_accountId))
-                        DropdownMenuItem(
-                            value: _accountId,
-                            child: const Text(
-                                'Pilihan tersimpan · muat untuk verifikasi',
-                                overflow: TextOverflow.ellipsis)),
-                      for (final entry in choices.entries)
-                        DropdownMenuItem(
-                            value: entry.key,
-                            child: Text('${entry.value['name'] ?? 'Rekening'}',
-                                overflow: TextOverflow.ellipsis)),
-                    ],
-                    onChanged: _editable && !_loading
-                        ? (id) {
-                            setState(() {
-                              _accountId = id ?? '';
-                              _categoryId = '';
-                              _categories = [];
-                            });
-                            _load();
-                          }
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  if (_direction != 0 &&
-                      _accountId.isNotEmpty &&
-                      _categories.isNotEmpty)
-                    IgnorePointer(
-                        ignoring: !_editable,
-                        child: CategorySelector(
-                            categories: _categories,
-                            direction: _direction,
-                            selectedId: toNum(_categoryId),
-                            onChanged: (id) => setState(
-                                () => _categoryId = id == null ? '' : '$id')))
-                  else
-                    const Text(
-                        'Pilih rekening dan jenis transaksi untuk melihat kategori yang sesuai.'),
-                  if (_categoryId.isNotEmpty && _categories.isEmpty)
-                    Text(
-                        'Pilihan kategori tersimpan. Muat daftar untuk memeriksanya.'),
-                  const SizedBox(height: 16),
-                  TextField(
-                      controller: _description,
-                      readOnly: !_editable,
-                      maxLines: 4,
-                      minLines: 2,
-                      maxLength: 1000,
-                      decoration:
-                          const InputDecoration(labelText: 'Keterangan')),
-                  if (_error != null) ...[
-                    const SizedBox(height: 10),
-                    Callout(tone: 'warn', text: safeErrorText(_error)),
-                    if (!_busy)
-                      TextButton.icon(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Muat rekening & kategori lagi')),
-                  ],
-                  const SizedBox(height: 16),
-                  if (item.isPending) ...[
-                    if (AccessStore.instance.can('transaksi', 'initiate'))
-                      FilledButton.icon(
-                          onPressed: _busy ? null : () => _act(submit: true),
-                          icon: _busy
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2))
-                              : Icon(item.state == 'uncertain'
-                                  ? Icons.sync_rounded
-                                  : Icons.check_rounded),
-                          label: Text(_busy
-                              ? 'Memproses…'
-                              : item.state == 'uncertain'
-                                  ? 'Periksa status di server'
-                                  : 'Simpan ke rekening'))
-                    else
-                      const Callout(
-                          tone: 'warn',
-                          text:
-                              'Izin Initiate transaksi diperlukan untuk menyimpan ke server.'),
-                    if (item.canEdit) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _act(),
-                          icon: const Icon(Icons.save_outlined),
-                          label: const Text('Simpan draf, lanjut nanti')),
-                      TextButton(
-                          onPressed: _busy ? null : () => _act(ignore: true),
-                          child: const Text('Abaikan notifikasi ini')),
-                    ],
-                  ],
-                ]),
-          ),
+        child: AppSheet(
+          title: 'Periksa transaksi ${item.bank}',
+          subtitle: _date(item.occurredAt),
+          closable: !_busy,
+          footer: !item.isPending
+              ? null
+              : AccessStore.instance.can('transaksi', 'initiate')
+                  ? SubmitFooter(
+                      busy: _busy,
+                      label: item.state == 'uncertain'
+                          ? 'Periksa status di server'
+                          : 'Simpan ke rekening',
+                      onPressed: () => _act(submit: true))
+                  : const Callout(
+                      tone: 'warn',
+                      text:
+                          'Izin Initiate transaksi diperlukan untuk menyimpan ke server.'),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(fmtMoney(item.amount),
+                style: Theme.of(context).textTheme.headlineMedium),
+            if (item.fee > 0)
+              Text('Biaya administrasi: ${fmtMoney(item.fee)}. '
+                  'Nominal di atas belum termasuk biaya; catat biaya secara terpisah.'),
+            const SizedBox(height: 12),
+            Text(_stateLabel(item.state),
+                style: Theme.of(context).textTheme.bodySmall),
+            if (item.state == 'uncertain')
+              const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Callout(
+                      tone: 'warn',
+                      text: 'Respons penyimpanan sebelumnya belum pasti. '
+                          'Periksa status di server terlebih dahulu. Aplikasi tidak mengirim ulang transaksi yang sama.')),
+            if (item.possibleDuplicateId.isNotEmpty)
+              CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Saya sudah memeriksa transaksi serupa'),
+                  subtitle: const Text(
+                      'Nominal/keterangan menyerupai notifikasi lain. Centang hanya jika ini transaksi berbeda.'),
+                  value: _duplicateReviewed,
+                  onChanged: _editable
+                      ? (v) => setState(() => _duplicateReviewed = v == true)
+                      : null),
+            const SizedBox(height: 14),
+            CashDirectionSelector(
+                value: _direction,
+                onChanged: _editable
+                    ? (value) => setState(() {
+                          if (_direction != value) _categoryId = '';
+                          _direction = value;
+                        })
+                    : null),
+            if (_direction == 0)
+              const Text(
+                  'Pilih pemasukan atau pengeluaran setelah memeriksa notifikasi bank.'),
+            const SizedBox(height: 14),
+            if (_loading) const LinearProgressIndicator(),
+            DropdownButtonFormField<String>(
+              initialValue: _accountId.isEmpty ? null : _accountId,
+              isExpanded: true,
+              style: Theme.of(context).textTheme.bodyMedium,
+              decoration: const InputDecoration(
+                  labelText: 'Rekening tujuan pencatatan',
+                  prefixIcon: Icon(Icons.account_balance_wallet_outlined)),
+              items: [
+                if (_accountId.isNotEmpty && !choices.containsKey(_accountId))
+                  DropdownMenuItem(
+                      value: _accountId,
+                      child: const Text(
+                          'Pilihan tersimpan · muat untuk verifikasi',
+                          overflow: TextOverflow.ellipsis)),
+                for (final entry in choices.entries)
+                  DropdownMenuItem(
+                      value: entry.key,
+                      child: Text('${entry.value['name'] ?? 'Rekening'}',
+                          overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: _editable && !_loading
+                  ? (id) {
+                      setState(() {
+                        _accountId = id ?? '';
+                        _categoryId = '';
+                        _categories = [];
+                      });
+                      _load();
+                    }
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            if (_direction != 0 &&
+                _accountId.isNotEmpty &&
+                _categories.isNotEmpty)
+              IgnorePointer(
+                  ignoring: !_editable,
+                  child: CategorySelector(
+                      categories: _categories,
+                      direction: _direction,
+                      selectedId: toNum(_categoryId),
+                      onChanged: (id) => setState(
+                          () => _categoryId = id == null ? '' : '$id')))
+            else
+              const Text(
+                  'Pilih rekening dan jenis transaksi untuk melihat kategori yang sesuai.'),
+            if (_categoryId.isNotEmpty && _categories.isEmpty)
+              Text(
+                  'Pilihan kategori tersimpan. Muat daftar untuk memeriksanya.'),
+            const SizedBox(height: 16),
+            TextField(
+                controller: _description,
+                readOnly: !_editable,
+                maxLines: 4,
+                minLines: 2,
+                maxLength: 1000,
+                decoration: const InputDecoration(labelText: 'Keterangan')),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Callout(tone: 'warn', text: safeErrorText(_error)),
+              if (!_busy)
+                TextButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Muat rekening & kategori lagi')),
+            ],
+            const SizedBox(height: 16),
+            if (item.isPending) ...[
+              if (item.canEdit) ...[
+                OutlinedButton(
+                    onPressed: _busy ? null : () => _act(),
+                    child: const Text('Simpan draf, lanjut nanti')),
+                TextButton(
+                    onPressed: _busy ? null : () => _act(ignore: true),
+                    child: const Text('Abaikan notifikasi ini')),
+              ],
+            ],
+          ]),
         ));
   }
 }

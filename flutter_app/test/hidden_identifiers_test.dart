@@ -273,7 +273,7 @@ void main() {
         'Pengguna baru',
       );
       await tester.enterText(
-          find.widgetWithText(TextField, 'Email * (identitas login)'),
+          find.widgetWithText(TextField, 'Email *'),
           'baru@example.test');
       await tester.enterText(
           find.widgetWithText(TextField, 'Kata sandi *'), 'fixture-password');

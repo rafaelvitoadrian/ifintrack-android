@@ -9,6 +9,7 @@ import '../service/diagnostics.dart';
 import '../service/session_store.dart';
 import '../theme.dart';
 import '../widgets/brand.dart';
+import '../widgets/app_sheet.dart' show SubmitFooter;
 import '../widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -205,8 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 color: isDarkMode(context)
                                     ? AppColors.cardDark
                                     : AppColors.bgLight,
-                                padding:
-                                    const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                                padding: const EdgeInsets.all(AppSpace.xxl),
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -221,8 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         decoration: const InputDecoration(
                                           labelText: 'Email atau nama pengguna',
                                           prefixIcon: Icon(
-                                              Icons.person_outline_rounded,
-                                              size: 19),
+                                              Icons.person_outline_rounded),
                                         ),
                                         autocorrect: false,
                                         textInputAction: TextInputAction.next,
@@ -237,18 +236,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                         decoration: InputDecoration(
                                           labelText: 'Kata sandi',
                                           prefixIcon: const Icon(
-                                              Icons.lock_outline_rounded,
-                                              size: 19),
+                                              Icons.lock_outline_rounded),
                                           suffixIcon: IconButton(
                                             tooltip: _showPassword
                                                 ? 'Sembunyikan kata sandi'
                                                 : 'Tampilkan kata sandi',
-                                            icon: Icon(
-                                              _showPassword
-                                                  ? Icons.visibility_off_rounded
-                                                  : Icons.visibility_rounded,
-                                              size: 19,
-                                            ),
+                                            icon: Icon(_showPassword
+                                                ? Icons.visibility_off_outlined
+                                                : Icons.visibility_outlined),
                                             onPressed: () => setState(() =>
                                                 _showPassword = !_showPassword),
                                           ),
@@ -270,25 +265,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                                   .textTheme
                                                   .bodySmall),
                                         ),
-                                      const SizedBox(height: 18),
-                                      FilledButton(
-                                        onPressed: _submitting ? null : _submit,
-                                        child: _submitting
-                                            ? const SizedBox(
-                                                width: 18,
-                                                height: 18,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                  strokeWidth: 2.2,
-                                                  color: Colors.white,
-                                                ),
-                                              )
-                                            : const Text('Masuk'),
-                                      ),
+                                      const SizedBox(height: AppSpace.lg),
+                                      SubmitFooter(
+                                          label: 'Masuk',
+                                          busy: _submitting,
+                                          onPressed: _submit),
                                       ExpansionTile(
                                         tilePadding: EdgeInsets.zero,
-                                        title: const Text('Pengaturan koneksi',
-                                            style: TextStyle(fontSize: 12)),
+                                        title: Text('Pengaturan koneksi',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium),
                                         children: [
                                           TextField(
                                             controller: _host,
@@ -296,8 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                               labelText: 'Server',
                                               hintText: 'https://',
                                               prefixIcon: const Icon(
-                                                  Icons.dns_outlined,
-                                                  size: 19),
+                                                  Icons.dns_outlined),
                                               suffixIcon: Padding(
                                                 padding: const EdgeInsets.only(
                                                     right: 6),
@@ -324,17 +310,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                                           .check_circle_rounded
                                                       : Icons
                                                           .info_outline_rounded,
-                                                  size: 13,
+                                                  size: AppSpace.lg,
                                                   color: _pingColor,
                                                 ),
-                                                const SizedBox(width: 5),
+                                                const SizedBox(
+                                                    width: AppSpace.xs),
                                                 Expanded(
                                                   child: Text(
                                                     _pingText,
-                                                    style: TextStyle(
-                                                        fontSize: 11.5,
-                                                        height: 1.4,
-                                                        color: _pingColor),
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                            color: _pingColor),
                                                   ),
                                                 ),
                                               ]),

@@ -4,7 +4,8 @@ library;
 import 'dart:convert' show JsonEncoder;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
+import 'package:flutter/services.dart'
+    show HapticFeedback, LengthLimitingTextInputFormatter;
 
 import '../service/diagnostics.dart';
 import '../service/access_store.dart';
@@ -12,7 +13,7 @@ import '../service/access_store.dart';
 import '../service/api_error.dart';
 import '../service/session_store.dart';
 import '../theme.dart';
-import 'brand.dart' show BalanceBackdrop;
+import 'brand.dart' show BalanceBackdrop, GrowingMark, MenuIcon;
 import 'category_selector.dart' show categoryIcon;
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
@@ -69,16 +70,20 @@ class BalanceToggle extends StatelessWidget {
 /// Content-driven tiles wrap at narrow widths and at large accessibility text.
 class AdaptiveTiles extends StatelessWidget {
   final List<Widget> children;
-  final double minWidth;
-  const AdaptiveTiles({super.key, required this.children, this.minWidth = 140});
+  final double minWidth, gap;
+  const AdaptiveTiles(
+      {super.key,
+      required this.children,
+      this.minWidth = 140,
+      this.gap = AppSpace.md});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         final columns = (box.maxWidth / (minWidth * scale.clamp(1, 2)))
             .floor()
             .clamp(1, children.length);
-        final width = (box.maxWidth - 10 * (columns - 1)) / columns;
-        return Wrap(spacing: 10, runSpacing: 10, children: [
+        final width = (box.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
           for (final child in children) SizedBox(width: width, child: child)
         ]);
       });
@@ -129,10 +134,10 @@ class _ListSearchFieldState extends State<ListSearchField> {
 
   @override
   Widget build(BuildContext context) => TextField(
-      controller: _controller,
-      textInputAction: TextInputAction.search,
-      inputFormatters: [LengthLimitingTextInputFormatter(maxSearchLength)],
-      decoration: InputDecoration(
+        controller: _controller,
+        textInputAction: TextInputAction.search,
+        inputFormatters: [LengthLimitingTextInputFormatter(maxSearchLength)],
+        decoration: InputDecoration(
           labelText: widget.label,
           hintText: widget.hint,
           prefixIcon: const Icon(Icons.search_rounded),
@@ -151,9 +156,11 @@ class _ListSearchFieldState extends State<ListSearchField> {
       );
 }
 
+/// Dua pilihan arah kas. Warna menandai arah lewat teks dan ikon saja, jadi
+/// mencatat pengeluaran biasa tidak terlihat seperti peringatan.
 class CashDirectionSelector extends StatelessWidget {
   final int value;
-  final ValueChanged<int> onChanged;
+  final ValueChanged<int>? onChanged;
   const CashDirectionSelector({
     super.key,
     required this.value,
@@ -162,32 +169,42 @@ class CashDirectionSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget option(int direction, String label, Color color) {
+    final theme = Theme.of(context);
+    Widget option(int direction, String label, String tone, IconData icon) {
       final selected = value == direction;
-      final scheme = Theme.of(context).colorScheme;
+      final ink = selected
+          ? toneColor(context, tone)
+          : theme.colorScheme.onSurfaceVariant;
       return Semantics(
         selected: selected,
         inMutuallyExclusiveGroup: true,
         child: TextButton(
-          onPressed: () => onChanged(direction),
+          onPressed: onChanged == null
+              ? null
+              : () {
+                  if (!selected) HapticFeedback.selectionClick();
+                  onChanged!(direction);
+                },
           style: TextButton.styleFrom(
-            foregroundColor: selected ? Colors.white : scheme.onSurface,
-            backgroundColor: selected ? color : scheme.surfaceContainerHighest,
-            padding: const EdgeInsets.all(AppSpace.sm),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            animationDuration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : kThemeChangeDuration,
-          ),
+              foregroundColor: ink,
+              disabledForegroundColor: ink,
+              backgroundColor:
+                  selected ? theme.cardTheme.color : Colors.transparent,
+              disabledBackgroundColor:
+                  selected ? theme.cardTheme.color : Colors.transparent,
+              padding: const EdgeInsets.all(AppSpace.sm),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  side: selected
+                      ? BorderSide(color: theme.dividerColor)
+                      : BorderSide.none),
+              animationDuration:
+                  AppMotion.reduced(context) ? Duration.zero : AppMotion.quick),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (selected) ...[
-                const Icon(Icons.check_rounded, size: AppSpace.lg),
-                const SizedBox(width: AppSpace.xs),
-              ],
+              Icon(icon, size: AppSpace.lg),
+              const SizedBox(width: AppSpace.sm),
               Flexible(child: Text(label, textAlign: TextAlign.center)),
             ],
           ),
@@ -195,12 +212,19 @@ class CashDirectionSelector extends StatelessWidget {
       );
     }
 
-    return AdaptiveTiles(
-      children: [
-        option(1, 'Pemasukan', AppColors.income),
-        option(2, 'Pengeluaran', AppColors.expense),
-      ],
-    );
+    return DecoratedBox(
+        decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: Padding(
+            padding: const EdgeInsets.all(AppSpace.xs),
+            child: AdaptiveTiles(
+              gap: AppSpace.xs,
+              children: [
+                option(1, 'Pemasukan', 'income', Icons.south_west_rounded),
+                option(2, 'Pengeluaran', 'expense', Icons.north_east_rounded),
+              ],
+            )));
   }
 }
 
@@ -264,14 +288,8 @@ class SectionHeader extends StatelessWidget {
   final String title;
   final String? actionLabel;
   final VoidCallback? onAction;
-  final Widget? trailing;
-  const SectionHeader({
-    super.key,
-    required this.title,
-    this.actionLabel,
-    this.onAction,
-    this.trailing,
-  });
+  const SectionHeader(
+      {super.key, required this.title, this.actionLabel, this.onAction});
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +298,6 @@ class SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.titleMedium),
         ),
-        if (trailing != null) trailing!,
         if (actionLabel != null)
           TextButton(
             onPressed: onAction,
@@ -290,7 +307,7 @@ class SectionHeader extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.padded,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(actionLabel!, style: const TextStyle(fontSize: 12.5)),
+              Text(actionLabel!),
               const SizedBox(width: 2),
               const Icon(Icons.chevron_right_rounded, size: 16),
             ]),
@@ -346,103 +363,362 @@ class Panel extends StatelessWidget {
   }
 }
 
+void showSnack(BuildContext context, String message, {bool error = false}) {
+  if (!context.mounted) return;
+  final scheme = Theme.of(context).colorScheme;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(safeErrorText(message),
+          style: error ? TextStyle(color: scheme.onError) : null),
+      backgroundColor: error ? scheme.error : null));
+}
+
+/// Jarak tepi yang sama untuk semua layar daftar.
+const kScreenPadding =
+    EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xxl);
+
 /// Kartu isi dengan border; elevasi dicadangkan untuk hero dan dialog.
-class AppCard extends StatelessWidget {
+/// Kartu yang bisa diketuk mengecil sedikit saat ditekan.
+class AppCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
-  final Gradient? gradient;
   final VoidCallback? onTap;
-  final Border? border;
   final double radius;
   const AppCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(AppSpace.lg),
     this.color,
-    this.gradient,
     this.onTap,
-    this.border,
     this.radius = AppRadius.lg,
   });
 
   @override
+  State<AppCard> createState() => _AppCardState();
+}
+
+class _AppCardState extends State<AppCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final dark = isDarkMode(context);
-    final decoration = BoxDecoration(
-      color: gradient == null
-          ? (color ?? Theme.of(context).cardTheme.color)
-          : null,
-      gradient: gradient,
-      borderRadius: BorderRadius.circular(radius),
-      border: border ??
-          Border.all(
-            color: dark
-                ? AppColors.lineDark.withValues(alpha: 0.8)
-                : AppColors.lineLight.withValues(alpha: 0.9),
-          ),
-    );
+    final theme = Theme.of(context);
     final content = Padding(
-      padding: padding,
-      child: SizedBox(width: double.infinity, child: child),
-    );
-    return Material(
-      type: MaterialType.transparency,
-      child: Ink(
-        decoration: decoration,
-        child: onTap == null
+        padding: widget.padding,
+        child: SizedBox(width: double.infinity, child: widget.child));
+    final card = Material(
+        color: widget.color ?? theme.cardTheme.color,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(widget.radius),
+            side: BorderSide(color: theme.dividerColor)),
+        clipBehavior: Clip.antiAlias,
+        child: widget.onTap == null
             ? content
             : InkWell(
-                borderRadius: BorderRadius.circular(radius),
-                onTap: onTap,
-                child: content,
-              ),
-      ),
+                onTap: widget.onTap,
+                onHighlightChanged: (value) => setState(() => _pressed = value),
+                child: content));
+    if (widget.onTap == null) return card;
+    return AnimatedScale(
+        scale: _pressed && !AppMotion.reduced(context) ? .98 : 1,
+        duration: AppMotion.press,
+        curve: AppMotion.easeOut,
+        child: card);
+  }
+}
+
+/// Satu kartu berisi baris sejenis, dipisah garis tipis.
+class RowGroup extends StatelessWidget {
+  final List<Widget> children;
+  const RowGroup({super.key, required this.children});
+  @override
+  Widget build(BuildContext context) => AppCard(
+        padding: EdgeInsets.zero,
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0)
+              const Divider(indent: AppSpace.lg, endIndent: AppSpace.lg),
+            child
+          ]
+        ]),
+      );
+}
+
+/// Baris daftar: penanda, judul, keterangan, lalu nilai di tepi kanan.
+/// Saat teks diperbesar, nilainya turun ke bawah judul.
+class AppRow extends StatelessWidget {
+  final Widget? leading;
+  final String title;
+  final String? subtitle;
+
+  /// Penanda singkat di samping judul, misalnya "Anda".
+  final Widget? badge;
+  final String? value;
+  final String? valueSemantics;
+  final Color? valueColor;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final Widget? below;
+  final int subtitleLines;
+  const AppRow(
+      {super.key,
+      required this.title,
+      this.leading,
+      this.subtitle,
+      this.badge,
+      this.value,
+      this.valueSemantics,
+      this.valueColor,
+      this.trailing,
+      this.onTap,
+      this.below,
+      this.subtitleLines = 2});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final heading =
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
+            child: Text(title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleSmall)),
+        if (badge != null) ...[const SizedBox(width: AppSpace.sm), badge!]
+      ]),
+      if (subtitle?.isNotEmpty == true)
+        Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(subtitle!,
+                maxLines: subtitleLines,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall))
+    ]);
+    final valueStyle = text.titleSmall!.copyWith(
+        fontWeight: FontWeight.w700,
+        color: valueColor,
+        fontFeatures: const [FontFeature.tabularFigures()]);
+    final amount = value == null
+        ? null
+        : Text(value!,
+            semanticsLabel: valueSemantics,
+            textAlign: TextAlign.end,
+            style: valueStyle);
+    return InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                    start: AppSpace.lg,
+                    end: trailing == null ? AppSpace.lg : AppSpace.xs,
+                    top: AppSpace.md,
+                    bottom: AppSpace.md),
+                child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          if (leading != null) ...[
+                            leading!,
+                            const SizedBox(width: AppSpace.md)
+                          ],
+                          Expanded(
+                            child: amount == null
+                                ? heading
+                                : LayoutBuilder(builder: (context, box) {
+                                    final measure = TextPainter(
+                                        text: TextSpan(
+                                            text: value, style: valueStyle),
+                                        textDirection:
+                                            Directionality.of(context),
+                                        textScaler:
+                                            MediaQuery.textScalerOf(context))
+                                      ..layout();
+                                    final width = measure.width;
+                                    measure.dispose();
+                                    if (box.maxWidth >= 200 &&
+                                        width <= box.maxWidth * .55) {
+                                      return Row(children: [
+                                        Expanded(child: heading),
+                                        const SizedBox(width: AppSpace.md),
+                                        amount
+                                      ]);
+                                    }
+                                    return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          heading,
+                                          const SizedBox(height: AppSpace.xs),
+                                          amount
+                                        ]);
+                                  }),
+                          ),
+                          if (trailing != null) trailing!
+                        ],
+                      ),
+                      if (below != null) ...[
+                        const SizedBox(height: AppSpace.sm),
+                        below!
+                      ]
+                    ]))));
+  }
+}
+
+/// Batang proporsi 0..1, misalnya porsi kategori terhadap total.
+class ShareBar extends StatelessWidget {
+  final double share;
+  final Color color;
+  const ShareBar({super.key, required this.share, required this.color});
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+          child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: SizedBox(
+            height: AppSpace.xs,
+            child: Stack(fit: StackFit.expand, children: [
+              ColoredBox(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest),
+              FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: share.clamp(0, 1).toDouble(),
+                  child: ColoredBox(color: color)),
+            ])),
+      ));
+}
+
+/// Pemasukan, pengeluaran, dan selisihnya dalam satu kartu tanpa kotak di
+/// dalam kotak.
+class CashFlowCard extends StatelessWidget {
+  final num income, expense;
+  final String caption;
+  final bool showNet;
+  const CashFlowCard(
+      {super.key,
+      required this.income,
+      required this.expense,
+      required this.caption,
+      this.showNet = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final net = income - expense;
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(caption, style: text.bodySmall),
+        const SizedBox(height: AppSpace.md),
+        CashFlowFigures(income: income, expense: expense),
+        if (showNet) ...[
+          const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpace.md),
+              child: Divider()),
+          Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.md,
+              runSpacing: AppSpace.xs,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Selisih', style: text.bodyMedium),
+                  const SizedBox(width: AppSpace.sm),
+                  if (net == 0)
+                    const ToneBadge('Seimbang', tone: 'info')
+                  else
+                    ToneBadge(net > 0 ? 'Surplus' : 'Defisit',
+                        tone: net > 0 ? 'income' : 'expense')
+                ]),
+                Text(
+                  fmtMoney(net, wrap: true),
+                  style: text.titleMedium?.copyWith(fontFeatures: const [
+                    FontFeature.tabularFigures(),
+                  ]),
+                )
+              ])
+        ]
+      ]),
     );
+  }
+}
+
+/// Dua angka arus kas berdampingan; [onHero] untuk latar hijau atau navy.
+class CashFlowFigures extends StatelessWidget {
+  final num income, expense;
+  final bool onHero;
+  const CashFlowFigures(
+      {super.key,
+      required this.income,
+      required this.expense,
+      this.onHero = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget figure(String label, num value, String tone, IconData icon) {
+      final accent = onHero ? AppColors.heroMuted : toneColor(context, tone);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: AppSpace.lg, color: accent),
+          const SizedBox(width: AppSpace.xs),
+          Flexible(
+              child: Text(label,
+                  style: text.bodySmall
+                      ?.copyWith(color: onHero ? AppColors.heroMuted : null)))
+        ]),
+        const SizedBox(height: 2),
+        FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(fmtMoney(value),
+                style: text.titleMedium?.copyWith(
+                    color: onHero ? Colors.white : null,
+                    fontFeatures: const [FontFeature.tabularFigures()])))
+      ]);
+    }
+
+    return AdaptiveTiles(minWidth: 125, children: [
+      figure('Pemasukan', income, 'income', Icons.south_west_rounded),
+      figure('Pengeluaran', expense, 'expense', Icons.north_east_rounded),
+    ]);
   }
 }
 
 /// Kartu hero dengan gradient brand (dipakai dashboard & login).
 class HeroCard extends StatelessWidget {
   final Widget child;
-  final Gradient? gradient;
   final EdgeInsetsGeometry padding;
-  const HeroCard({
-    super.key,
-    required this.child,
-    this.gradient,
-    this.padding = const EdgeInsets.all(AppSpace.xl),
-  });
+  const HeroCard(
+      {super.key,
+      required this.child,
+      this.padding = const EdgeInsets.all(AppSpace.xl)});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: gradient ??
-            (isDarkMode(context) ? kHeroDarkGradient : kBrandGradient),
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border:
-            isDarkMode(context) ? Border.all(color: AppColors.lineDark) : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          gradient: isDarkMode(context) ? kHeroDarkGradient : kBrandGradient,
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          child: Stack(children: [
-            const Positioned.fill(
+          border: isDarkMode(context)
+              ? Border.all(color: AppColors.lineDark)
+              : null,
+        ),
+        child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            child: Stack(children: [
+              const Positioned.fill(
                 child: RepaintBoundary(
-                    child: CustomPaint(painter: BalanceBackdrop()))),
-            Padding(
-                padding: padding,
-                child: SizedBox(width: double.infinity, child: child)),
-          ])),
-    );
+                    child: CustomPaint(painter: BalanceBackdrop())),
+              ),
+              Padding(
+                  padding: padding,
+                  child: SizedBox(width: double.infinity, child: child))
+            ])));
   }
 }
 
@@ -450,120 +726,23 @@ class HeroCard extends StatelessWidget {
 class ToneBadge extends StatelessWidget {
   final String text;
   final String tone;
-  final IconData? icon;
-  final bool solid;
-  const ToneBadge(this.text,
-      {super.key, this.tone = 'muted', this.icon, this.solid = false});
+  const ToneBadge(this.text, {super.key, this.tone = 'muted'});
 
   @override
   Widget build(BuildContext context) {
-    final color = toneColor(context, tone);
-    final background = solid
-        ? color
-        : Color.alphaBlend(
-            toneSoft(context, tone), Theme.of(context).cardTheme.color!);
-    final foreground = readableTextColor(context, solid ? Colors.white : color,
-        background: background);
+    final background = Color.alphaBlend(
+        toneSoft(context, tone), Theme.of(context).cardTheme.color!);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: solid ? null : Border.all(color: color.withValues(alpha: 0.28)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[
-          Icon(icon, size: 11, color: foreground),
-          const SizedBox(width: 4),
-        ],
-        Text(
-          text,
-          style: TextStyle(
-            fontFamily: AppTypography.family,
-            fontSize: 10.5,
-            height: 1.3,
-            fontWeight: FontWeight.w600,
-            color: foreground,
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class DirectionBadge extends StatelessWidget {
-  final Object? value;
-  final bool compact;
-  const DirectionBadge({super.key, this.value, this.compact = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final n = toNum(value);
-    final isIncome = n == 1;
-    final tone = isIncome ? 'success' : (n == 2 ? 'danger' : 'muted');
-    final label = isIncome ? 'Masuk' : (n == 2 ? 'Keluar' : '${value ?? '-'}');
-    return ToneBadge(
-      label,
-      tone: tone,
-      icon: isIncome
-          ? Icons.south_west_rounded
-          : (n == 2 ? Icons.north_east_rounded : null),
-    );
-  }
-}
-
-class CategoryChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color? color;
-  final bool selected;
-  final VoidCallback? onTap;
-  const CategoryChip({
-    super.key,
-    required this.label,
-    this.icon = Icons.category_outlined,
-    this.color,
-    this.selected = false,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = color ?? AppColors.chipFor(label);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: SizedBox(
-        width: 66,
-        child: Column(children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: selected
-                  ? c
-                  : c.withValues(alpha: isDarkMode(context) ? 0.22 : 0.13),
-              borderRadius: BorderRadius.circular(16),
-              border: selected ? Border.all(color: c, width: 1.6) : null,
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadius.pill)),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: readableTextColor(context, toneColor(context, tone),
+                  background: background),
             ),
-            child: Icon(icon,
-                size: 22,
-                color: selected
-                    ? readableTextColor(context, Colors.white, background: c)
-                    : c),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: selected ? readableTextColor(context, c) : null,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                ),
-          ),
-        ]),
       ),
     );
   }
@@ -621,51 +800,51 @@ class Callout extends StatelessWidget {
   }
 }
 
+/// Daftar kosong. Tanpa [icon], logo yang tumbuh menyambut data pertama;
+/// dengan [icon], misalnya hasil pencarian nihil, cukup penanda tenang.
 class EmptyState extends StatelessWidget {
   final String text;
   final String? hint;
-  final IconData icon;
+  final IconData? icon;
   final Widget? action;
   const EmptyState({
     super.key,
     required this.text,
     this.hint,
-    this.icon = Icons.inbox_rounded,
+    this.icon,
     this.action,
   });
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
-      child: Column(children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: muted.withValues(alpha: 0.10),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 26, color: muted),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        if (hint != null) ...[
-          const SizedBox(height: 5),
-          Text(
-            hint!,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-        if (action != null) ...[const SizedBox(height: 14), action!],
-      ]),
-    );
+        padding: const EdgeInsets.symmetric(
+            vertical: AppSpace.xxl, horizontal: AppSpace.md),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(children: [
+            if (icon == null)
+              const GrowingMark()
+            else
+              Icon(icon, size: 32, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(height: AppSpace.md),
+            Text(text,
+                textAlign: TextAlign.center, style: theme.textTheme.titleSmall),
+            if (hint != null) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (action != null) ...[
+              const SizedBox(height: AppSpace.lg),
+              action!
+            ],
+          ]),
+        ));
   }
 }
 
@@ -727,32 +906,97 @@ class WithLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 34),
-        child: Center(
-          child: Column(children: [
-            const SizedBox(
-              width: 26,
-              height: 26,
-              child: CircularProgressIndicator(strokeWidth: 2.4),
-            ),
-            const SizedBox(height: 12),
-            Text(text, style: Theme.of(context).textTheme.bodySmall),
-          ]),
-        ),
-      );
-    }
+    if (loading) return LoadingRows(label: text);
     if (error != null)
       return ErrorBlock(error: error, onRetry: onRetry, hint: errorHint);
     return child;
   }
 }
 
+/// Isi layar penuh selama kantong aktif diperiksa.
+class ScreenLoading extends StatelessWidget {
+  final String text;
+  const ScreenLoading({super.key, required this.text});
+
+  @override
+  Widget build(BuildContext context) =>
+      ListView(padding: kScreenPadding, children: [LoadingRows(label: text)]);
+}
+
+/// Bentuk baris yang akan datang, supaya isi tidak melompat saat tiba.
+class LoadingRows extends StatefulWidget {
+  final String label;
+  final int count;
+  const LoadingRows({super.key, this.label = 'Memuat…', this.count = 4});
+
+  @override
+  State<LoadingRows> createState() => _LoadingRowsState();
+}
+
+class _LoadingRowsState extends State<LoadingRows>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) {
+      _pulse
+        ..stop()
+        ..value = 1;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true, min: .45, max: 1);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    Widget block(double width, double height) => DecoratedBox(
+        decoration: BoxDecoration(
+            color: color, borderRadius: BorderRadius.circular(AppRadius.sm)),
+        child: SizedBox(width: width, height: height));
+    return Semantics(
+        label: widget.label,
+        liveRegion: true,
+        child: FadeTransition(
+            opacity: _pulse,
+            child: RepaintBoundary(
+                child: RowGroup(children: [
+              for (var i = 0; i < widget.count; i++)
+                Padding(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    child: Row(children: [
+                      block(40, 40),
+                      const SizedBox(width: AppSpace.md),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            FractionallySizedBox(
+                              widthFactor: i.isEven ? .7 : .5,
+                              child: block(double.infinity, 12),
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                            FractionallySizedBox(
+                                widthFactor: .35,
+                                child: block(double.infinity, 10))
+                          ]))
+                    ]))
+            ]))));
+  }
+}
+
 class KvList extends StatelessWidget {
   final List<(String, Object?)> pairs;
-  final bool dense;
-  const KvList({super.key, required this.pairs, this.dense = false});
+  const KvList({super.key, required this.pairs});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -760,7 +1004,6 @@ class KvList extends StatelessWidget {
       builder: (context, _) => _buildAuthorized(context));
 
   Widget _buildAuthorized(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final visible = pairs
         .where((pair) =>
             !isDiagnosticLabel(pair.$1) && !isInternalIdentifier(pair.$1))
@@ -768,31 +1011,21 @@ class KvList extends StatelessWidget {
     return Column(
       children: [
         for (var i = 0; i < visible.length; i++) ...[
-          if (i > 0)
-            Divider(
-              height: dense ? 14 : 20,
-              color: Theme.of(context).dividerColor.withValues(alpha: 0.6),
-            ),
+          if (i > 0) Divider(height: AppSpace.xl),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              width: 128,
-              child: Text(visible[i].$1,
-                  style: Theme.of(context).textTheme.bodySmall),
-            ),
-            const SizedBox(width: 8),
             Expanded(
+                flex: 2,
+                child: Text(visible[i].$1,
+                    style: Theme.of(context).textTheme.bodySmall)),
+            const SizedBox(width: AppSpace.lg),
+            Expanded(
+              flex: 3,
               child: SelectableText(
-                visible[i].$2 == null || '${visible[i].$2}'.isEmpty
-                    ? 'Belum ada'
-                    : '${visible[i].$2}',
-                style: TextStyle(
-                  fontFamily: AppTypography.family,
-                  fontSize: 12.5,
-                  height: 1.45,
-                  fontWeight: FontWeight.w500,
-                  color: muted,
-                ),
-              ),
+                  visible[i].$2 == null || '${visible[i].$2}'.isEmpty
+                      ? 'Belum ada'
+                      : '${visible[i].$2}',
+                  textAlign: TextAlign.end,
+                  style: Theme.of(context).textTheme.bodyMedium),
             ),
           ]),
         ],
@@ -877,10 +1110,10 @@ class RawJsonSection extends StatelessWidget {
           const SizedBox(width: 5),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.4,
-                ),
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
         ]),
         const SizedBox(height: 6),
@@ -890,282 +1123,108 @@ class RawJsonSection extends StatelessWidget {
   }
 }
 
-class StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final String tone;
-  final IconData? icon;
-  final String? delta;
-  final bool deltaPositive;
-  const StatTile({
-    super.key,
-    required this.label,
-    required this.value,
-    this.tone = '',
-    this.icon,
-    this.delta,
-    this.deltaPositive = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = tone.isEmpty
-        ? Theme.of(context).colorScheme.onSurface
-        : toneColor(context, tone);
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-          ),
-          if (icon != null)
-            Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: c.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(icon, size: 14, color: c),
-            ),
-        ]),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: TextStyle(
-            fontFamily: AppTypography.family,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-            color: c,
-          ),
-        ),
-        if (delta != null) ...[
-          const SizedBox(height: 4),
-          Row(children: [
-            Icon(
-              deltaPositive
-                  ? Icons.arrow_upward_rounded
-                  : Icons.arrow_downward_rounded,
-              size: 12,
-              color: deltaPositive ? AppColors.income : AppColors.expense,
-            ),
-            const SizedBox(width: 2),
-            Flexible(
-                child: Text(
-              delta!,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: toneColor(context, deltaPositive ? 'income' : 'expense'),
-              ),
-            )),
-          ]),
-        ],
-      ]),
-    );
-  }
-}
-
 class TransactionTile extends StatelessWidget {
   final Map<String, dynamic> row;
   final VoidCallback? onTap;
+
+  /// Di bawah judul tanggal, baris cukup menampilkan jamnya.
   final bool showDate;
   const TransactionTile(
       {super.key, required this.row, this.onTap, this.showDate = true});
 
   @override
   Widget build(BuildContext context) {
-    final jenis = toNum(row['jenis']);
-    final isIncome = jenis == 1;
-    final name = '${row['name'] ?? '-'}';
-    final hasCategory =
-        row['category'] is Map && row['category']['category_name'] != null;
-    final cat =
-        hasCategory ? '${row['category']['category_name']}' : 'Tanpa kategori';
-    final nominal = toNum(row['nominal']) ?? 0;
-    final color = toneColor(context, isIncome ? 'income' : 'expense');
-    // Tanpa kategori, warna arah menggantikan warna kategori yang tidak tersedia.
-    final chipColor = color;
+    final income = toNum(row['jenis']) == 1;
+    final raw = row['category'];
+    final category = raw is Map && raw['category_name'] != null
+        ? '${raw['category_name']}'
+        : 'Tanpa kategori';
+    final date = parseDate(row['transactionDate']);
+    final when = date == null
+        ? null
+        : showDate
+            ? fmtDateTime(row['transactionDate'])
+            : '${date.hour.toString().padLeft(2, '0')}.${date.minute.toString().padLeft(2, '0')}';
+    final color = toneColor(context, income ? 'income' : 'expense');
 
-    final heading = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 3),
-        Text(
-            showDate && row['transactionDate'] != null
-                ? '$cat · ${fmtDateTime(row['transactionDate'])}'
-                : cat,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall),
-      ],
-    );
-    final amountText =
-        '${isIncome ? '+' : '−'}${fmtMoney(nominal.abs(), wrap: true)}';
-    final amount = Text(amountText,
-        style: TextStyle(
-            fontSize: 15.5,
-            fontWeight: FontWeight.w700,
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()]));
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: chipColor.withValues(
-                  alpha: isDarkMode(context) ? 0.24 : 0.14),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              categoryIcon(cat, income: isIncome),
-              size: 19,
-              color: chipColor,
-            ),
-          ),
-          const SizedBox(width: 11),
-          Expanded(child: LayoutBuilder(builder: (context, box) {
-            final amountMeasure = TextPainter(
-                text: TextSpan(
-                    text: amountText,
-                    style: const TextStyle(
-                        fontFamily: AppTypography.family,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700)),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context))
-              ..layout();
-            final inline = box.maxWidth >= 220 &&
-                amountMeasure.width <= box.maxWidth * .48;
-            amountMeasure.dispose();
-            if (inline) {
-              return Row(children: [
-                Expanded(child: heading),
-                const SizedBox(width: 12),
-                Flexible(child: amount)
-              ]);
-            }
-            return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [heading, const SizedBox(height: 6), amount]);
-          })),
-        ]),
-      ),
-    );
+    return AppRow(
+        onTap: onTap,
+        leading: MenuIcon(
+            icon: categoryIcon(category, income: income), color: color),
+        title: '${row['name'] ?? '-'}',
+        subtitle: when == null ? category : '$category · $when',
+        value: '${income ? '+' : '−'}'
+            '${fmtMoney((toNum(row['nominal']) ?? 0).abs(), wrap: true)}',
+        // Pengeluaran adalah keadaan biasa; hanya pemasukan yang diberi warna.
+        valueColor: income ? color : null);
   }
 }
 
+/// Saringan satu baris yang bisa digeser. [leading] untuk tombol sebarisnya,
+/// misalnya pemilih periode.
 class FilterChips extends StatelessWidget {
-  final List<String> options;
+  final Map<String, String> options;
   final String selected;
   final ValueChanged<String> onSelected;
-  final Map<String, String>? labels;
-  const FilterChips({
-    super.key,
-    required this.options,
-    required this.selected,
-    required this.onSelected,
-    this.labels,
-  });
+  final Widget? leading;
+  const FilterChips(
+      {super.key,
+      required this.options,
+      required this.selected,
+      required this.onSelected,
+      this.leading});
 
   @override
-  Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        for (final o in options)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(labels?[o] ?? o),
-              selected: selected == o,
-              onSelected: (_) => onSelected(o),
-              showCheckmark: false,
-              backgroundColor: Colors.transparent,
-              selectedColor: primary,
-              labelStyle: TextStyle(
-                fontFamily: AppTypography.family,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: selected == o
-                    ? Theme.of(context).colorScheme.onPrimary
-                    : null,
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: AppSpace.sm)
+          ],
+          for (final option in options.entries)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpace.sm),
+              child: AppChoice(
+                label: option.value,
+                selected: selected == option.key,
+                onSelected: () => onSelected(option.key),
               ),
-              side: BorderSide(
-                color: selected == o ? primary : Theme.of(context).dividerColor,
-              ),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.pill)),
             ),
-          ),
-      ]),
-    );
-  }
+        ]),
+      );
 }
 
-class InfoTile extends StatelessWidget {
+/// Satu-satunya gaya pil pilihan di aplikasi.
+class AppChoice extends StatelessWidget {
   final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-  const InfoTile({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.color = AppColors.green700,
-  });
+  final bool selected;
+  final VoidCallback? onSelected;
+  final Widget? avatar;
+  const AppChoice(
+      {super.key,
+      required this.label,
+      required this.selected,
+      required this.onSelected,
+      this.avatar});
 
   @override
   Widget build(BuildContext context) {
-    final background = Color.alphaBlend(
-        color.withValues(alpha: isDarkMode(context) ? 0.16 : 0.10),
-        Theme.of(context).cardTheme.color!);
-    final foreground =
-        readableTextColor(context, color, background: background);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(children: [
-        Icon(icon, size: 18, color: foreground),
-        const SizedBox(width: 9),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: readableTextColor(
-                        context, Theme.of(context).colorScheme.onSurfaceVariant,
-                        background: background))),
-            const SizedBox(height: 1),
-            Text(
-              value,
-              style: TextStyle(
-                fontFamily: AppTypography.family,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: foreground,
-              ),
-            ),
-          ]),
-        ),
-      ]),
-    );
+    final scheme = Theme.of(context).colorScheme;
+    return ChoiceChip(
+        avatar: avatar,
+        label: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        labelStyle: Theme.of(context)
+            .textTheme
+            .labelMedium
+            ?.copyWith(color: selected ? scheme.onPrimary : scheme.onSurface),
+        selected: selected,
+        onSelected: onSelected == null
+            ? null
+            : (_) {
+                if (!selected) HapticFeedback.selectionClick();
+                onSelected!();
+              });
   }
 }
 
@@ -1180,20 +1239,18 @@ Future<bool> confirmDelete(BuildContext context,
   final scheme = Theme.of(context).colorScheme;
   final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-              title: Text(title),
-              content: Text(message),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Batal')),
-                FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: scheme.error,
-                        foregroundColor: scheme.onError),
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Hapus'))
-              ]));
+      builder: (context) =>
+          AlertDialog(title: Text(title), content: Text(message), actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Batal')),
+            FilledButton(
+                style: FilledButton.styleFrom(
+                    backgroundColor: scheme.error,
+                    foregroundColor: scheme.onError),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Hapus'))
+          ]));
   if (ok != true) return false;
   try {
     await delete();

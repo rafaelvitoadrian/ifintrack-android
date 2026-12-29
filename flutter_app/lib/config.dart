@@ -16,6 +16,9 @@ class Cfg {
   static const String loginPath = '/api/v1/user/login';
   static const String loginV2Path = '/api/v1/user/loginv2';
 
+  static const String logoutPath = '/api/v1/user/logout';
+  static const String changePasswordPath = '/api/v2/user/change-password';
+
   static const String akunList = '/api/v1/akunkeuangan';
   static String akunById(String id) =>
       '/api/v1/akunkeuangan/${Uri.encodeComponent(id)}';

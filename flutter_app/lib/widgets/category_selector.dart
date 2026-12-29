@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/transaction_filters.dart';
 
+import 'common.dart';
+
 /// Searchable, wrapping choices. Changing direction resets the search and selection.
 class CategorySelector extends StatefulWidget {
   final List<Map<String, dynamic>> categories;
@@ -82,22 +84,22 @@ class _CategorySelectorState extends State<CategorySelector> {
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final category in shown)
-            ChoiceChip(
-                showCheckmark: false,
-                avatar: Icon(
-                    widget.selectedId != null &&
-                            toNum(widget.selectedId) == toNum(category['id'])
-                        ? Icons.check_circle_rounded
-                        : categoryIcon('${category['category_name']}',
-                            income: income),
-                    size: 20,
-                    color: Theme.of(context).colorScheme.onSurface),
-                label: Text('${category['category_name'] ?? 'Kategori'}',
-                    maxLines: 2, overflow: TextOverflow.ellipsis),
-                selected: widget.selectedId != null &&
-                    toNum(widget.selectedId) == toNum(category['id']),
-                onSelected: (selected) =>
-                    widget.onChanged(selected ? toNum(category['id']) : null))
+            Builder(builder: (context) {
+              final id = toNum(category['id']);
+              final chosen =
+                  widget.selectedId != null && toNum(widget.selectedId) == id;
+              final scheme = Theme.of(context).colorScheme;
+              return AppChoice(
+                  avatar: Icon(
+                      chosen
+                          ? Icons.check_circle_rounded
+                          : categoryIcon('${category['category_name']}',
+                              income: income),
+                      color: chosen ? scheme.onPrimary : scheme.onSurface),
+                  label: '${category['category_name'] ?? 'Kategori'}',
+                  selected: chosen,
+                  onSelected: () => widget.onChanged(chosen ? null : id));
+            })
         ]),
         if (filtered.isEmpty)
           const Padding(

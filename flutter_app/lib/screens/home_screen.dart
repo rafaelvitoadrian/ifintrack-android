@@ -153,116 +153,71 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: _route != null
-              ? BackButton(onPressed: () => setState(() => _route = null))
-              : Builder(
-                  builder: (ctx) => IconButton(
-                      tooltip: 'Buka menu',
-                      icon: const Icon(Icons.menu_rounded),
-                      onPressed: () => Scaffold.of(ctx).openDrawer())),
-          titleSpacing: 0,
-          title: MediaQuery.sizeOf(context).width < 600
-              ? const IfinMark(size: 32)
-              : const IfinWordmark(markSize: 30),
-          actions: [
-            if (canUseBankInbox)
-              ListenableBuilder(
-                  listenable: BankNotificationService.instance,
-                  builder: (context, _) => IconButton(
-                        tooltip: 'Notifikasi bank',
-                        icon: Badge(
-                            isLabelVisible:
-                                BankNotificationService.instance.pendingCount >
-                                    0,
-                            label: Text(
-                                '${BankNotificationService.instance.pendingCount}'),
-                            child: const Icon(Icons.notifications_outlined)),
-                        onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) =>
-                                    const BankNotificationsScreen())),
-                      )),
-            if (AccessStore.instance.can('akun'))
-              ListenableBuilder(
-                  listenable: AppStore.instance,
-                  builder: (context, _) {
-                    final account = AppStore.instance.activeAccount;
-                    return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: TextButton.icon(
-                          style: TextButton.styleFrom(
-                              backgroundColor: Theme.of(context)
-                                  .colorScheme
-                                  .primaryContainer,
-                              shape: const StadiumBorder(),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              minimumSize: const Size(48, 44)),
-                          onPressed: () => pickAccountAndActivate(
-                            context,
-                            hideBalance: _hidden.value,
-                          ),
-                          icon: const Icon(
-                              Icons.account_balance_wallet_outlined,
-                              size: 18),
-                          label: ConstrainedBox(
-                              constraints:
-                                  BoxConstraints(maxWidth: compact ? 92 : 130),
-                              child: Text(
-                                  '${account?['name'] ?? 'Pilih kantong'}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)),
-                        ));
-                  }),
-            if (!compact && AccessStore.instance.can('ai'))
-              IconButton(
-                  tooltip: 'Tanya AI',
-                  onPressed: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const AiScreen())),
-                  icon: const Icon(Icons.smart_toy_outlined)),
-          ],
-        ),
-        drawer: Drawer(
-            child: SafeArea(
-                child: ListView(padding: const EdgeInsets.all(20), children: [
-          const IfinWordmark(markSize: 42),
-          const SizedBox(height: 24),
-          Text(SessionStore.instance.identity,
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Divider(),
-          for (final item in _moreItems
-              .where((i) => AccessStore.instance.canRoute(i.route)))
-            ListTile(
-                leading: MenuIcon(icon: item.icon, color: item.color),
-                title: Text(item.label),
-                onTap: () {
-                  Navigator.pop(context);
-                  _open(item.route);
-                }),
-          const Divider(),
-          if (canUseBankInbox)
-            ListTile(
-                leading: const MenuIcon(
-                    icon: Icons.notifications_active_outlined,
-                    color: AppColors.blue),
-                title: const Text('Notifikasi bank'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const BankNotificationsScreen()));
-                }),
-          ListTile(
-              leading: const Icon(Icons.logout_rounded),
-              title: const Text('Keluar'),
-              onTap: () {
-                Navigator.pop(context);
-                _confirmLogout();
-              }),
-        ]))),
+            leading: _route == null
+                ? null
+                : BackButton(onPressed: () => setState(() => _route = null)),
+            titleSpacing: _route == null ? AppSpace.lg : 0,
+            title: size.width < 600
+                ? const IfinMark(size: 32)
+                : const IfinWordmark(markSize: 32),
+            actions: [
+              if (canUseBankInbox)
+                ListenableBuilder(
+                    listenable: BankNotificationService.instance,
+                    builder: (context, _) => IconButton(
+                          tooltip: 'Notifikasi bank',
+                          icon: Badge(
+                              isLabelVisible: BankNotificationService
+                                      .instance.pendingCount >
+                                  0,
+                              label: Text(
+                                  '${BankNotificationService.instance.pendingCount}'),
+                              child: const Icon(Icons.notifications_outlined)),
+                          onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const BankNotificationsScreen())),
+                        )),
+              if (AccessStore.instance.can('akun'))
+                ListenableBuilder(
+                    listenable: AppStore.instance,
+                    builder: (context, _) {
+                      final account = AppStore.instance.activeAccount;
+                      return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer,
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpace.md),
+                                minimumSize: const Size(48, 48)),
+                            onPressed: () => pickAccountAndActivate(
+                              context,
+                              hideBalance: _hidden.value,
+                            ),
+                            icon: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 20),
+                            label: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    maxWidth: compact ? 92 : 130),
+                                child: Text(
+                                    '${account?['name'] ?? 'Pilih kantong'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)),
+                          ));
+                    }),
+              if (!compact && AccessStore.instance.can('ai'))
+                IconButton(
+                    tooltip: 'Tanya AI',
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const AiScreen())),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded)),
+            ]),
         body: SafeArea(
           top: false,
           child: Row(
@@ -344,6 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) => AlertDialog(
                 title: const Text('Keluar dari iFintrack?'),
                 content: const Text(
+                    'Sesi akun ini akan berakhir di semua perangkat. '
                     'Anda perlu masuk kembali untuk membuka kantong.'),
                 actions: [
                   TextButton(
@@ -358,24 +314,9 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 const _moreItems = [
-  (
-    route: 'kategori',
-    label: 'Kategori',
-    icon: Icons.category_rounded,
-    color: AppColors.orange
-  ),
-  (
-    route: 'users',
-    label: 'Pengguna',
-    icon: Icons.people_alt_rounded,
-    color: AppColors.blue
-  ),
-  (
-    route: 'pengaturan',
-    label: 'Pengaturan',
-    icon: Icons.tune_rounded,
-    color: AppColors.green700
-  ),
+  (route: 'kategori', label: 'Kategori', icon: Icons.category_outlined),
+  (route: 'users', label: 'Pengguna', icon: Icons.people_alt_outlined),
+  (route: 'pengaturan', label: 'Pengaturan', icon: Icons.tune_rounded),
 ];
 
 class _MoreScreen extends StatelessWidget {
@@ -383,68 +324,60 @@ class _MoreScreen extends StatelessWidget {
   final VoidCallback onLogout;
   const _MoreScreen({required this.onOpen, required this.onLogout});
   @override
-  Widget build(BuildContext context) =>
-      ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 28), children: [
-        const PageHeader(title: 'Lainnya'),
-        if (!canUseBankInbox &&
-            !AccessStore.instance.can('ai') &&
-            !_moreItems
-                .any((item) => AccessStore.instance.canRoute(item.route)))
-          const EmptyState(
+  Widget build(BuildContext context) {
+    final access = AccessStore.instance;
+    void push(Widget screen) =>
+        Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+    final items = [
+      if (access.can('ai'))
+        (
+          label: 'Tanya AI',
+          hint: 'Tebby, asisten keuangan Anda',
+          icon: Icons.chat_bubble_outline_rounded,
+          open: () => push(const AiScreen())
+        ),
+      if (canUseBankInbox)
+        (
+          label: 'Notifikasi bank',
+          hint: 'Draf dari OCTO dan BCA',
+          icon: Icons.notifications_outlined,
+          open: () => push(const BankNotificationsScreen())
+        ),
+      for (final item in _moreItems.where((i) => access.canRoute(i.route)))
+        (
+          label: item.label,
+          hint: null,
+          icon: item.icon,
+          open: () => onOpen(item.route)
+        )
+    ];
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return ListView(padding: kScreenPadding, children: [
+      PageHeader(title: 'Lainnya', subtitle: SessionStore.instance.identity),
+      if (items.isEmpty)
+        const EmptyState(
+            icon: Icons.lock_outline_rounded,
             text: 'Belum ada menu yang bisa diakses.',
-            hint: 'Hubungi pengelola akun untuk memeriksa izin Anda.',
-          )
-        else
-          AppCard(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(children: [
-                if (canUseBankInbox)
-                  ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      minLeadingWidth: 44,
-                      horizontalTitleGap: 16,
-                      leading: const MenuIcon(
-                          icon: Icons.notifications_active_rounded,
-                          color: AppColors.blue),
-                      title: const Text('Notifikasi bank'),
-                      subtitle: const Text('Draf OCTO & BCA'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  const BankNotificationsScreen()))),
-                for (final item in _moreItems
-                    .where((i) => AccessStore.instance.canRoute(i.route)))
-                  ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      minLeadingWidth: 44,
-                      horizontalTitleGap: 16,
-                      leading: MenuIcon(icon: item.icon, color: item.color),
-                      title: Text(item.label),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => onOpen(item.route)),
-                if (AccessStore.instance.can('ai'))
-                  ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      minLeadingWidth: 44,
-                      horizontalTitleGap: 16,
-                      leading: const MenuIcon(
-                        icon: Icons.chat_bubble_outline_rounded,
-                        color: AppColors.green700,
-                      ),
-                      title: const Text('Tanya AI'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => const AiScreen()))),
-              ])),
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-            onPressed: onLogout,
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Keluar')),
-      ]);
+            hint: 'Hubungi pengelola akun untuk memeriksa izin Anda.')
+      else
+        RowGroup(children: [
+          for (final item in items)
+            AppRow(
+                leading: Icon(item.icon, color: color),
+                title: item.label,
+                subtitle: item.hint,
+                trailing: Padding(
+                    padding: const EdgeInsets.only(right: AppSpace.sm),
+                    child: Icon(Icons.chevron_right_rounded, color: color)),
+                onTap: item.open),
+        ]),
+      const SizedBox(height: AppSpace.lg),
+      RowGroup(children: [
+        AppRow(
+            leading: Icon(Icons.logout_rounded, color: color),
+            title: 'Keluar',
+            onTap: onLogout)
+      ]),
+    ]);
+  }
 }

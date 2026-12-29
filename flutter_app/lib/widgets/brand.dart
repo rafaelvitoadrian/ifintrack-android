@@ -2,8 +2,6 @@
 /// CustomPainter menjaga ketajaman lintas densitas tanpa bitmap jaringan.
 library;
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
@@ -16,9 +14,13 @@ class IfinMark extends StatelessWidget {
   final Color? arrowColor;
   final Color? dotColor;
 
+  /// 0 = benih, 1 = logo utuh. Lihat [GrowingMark].
+  final double progress;
+
   const IfinMark({
     super.key,
     this.size = 40,
+    this.progress = 1,
     this.leafColor,
     this.leafDark,
     this.arrowColor,
@@ -33,13 +35,13 @@ class IfinMark extends StatelessWidget {
       height: size,
       child: CustomPaint(
         painter: _IfinMarkPainter(
-          leaf: leafColor ?? (dark ? AppColors.green300 : AppColors.green700),
-          leafDark: leafDark ??
-              leafColor?.withValues(alpha: 0.85) ??
-              (dark ? AppColors.green700 : AppColors.green900),
-          arrow: arrowColor ?? AppColors.gold,
-          dot: dotColor ?? AppColors.gold,
-        ),
+            leaf: leafColor ?? (dark ? AppColors.green300 : AppColors.green700),
+            leafDark: leafDark ??
+                leafColor?.withValues(alpha: 0.85) ??
+                (dark ? AppColors.green700 : AppColors.green900),
+            arrow: arrowColor ?? AppColors.gold,
+            dot: dotColor ?? AppColors.gold,
+            progress: progress),
       ),
     );
   }
@@ -47,11 +49,30 @@ class IfinMark extends StatelessWidget {
 
 class _IfinMarkPainter extends CustomPainter {
   final Color leaf, leafDark, arrow, dot;
+  final double progress;
   _IfinMarkPainter(
       {required this.leaf,
       required this.leafDark,
       required this.arrow,
-      required this.dot});
+      required this.dot,
+      required this.progress});
+
+  /// Bagian [from]..[to] dari animasi, dihaluskan di ujungnya.
+  double _part(double from, double to) => AppMotion.easeOut
+      .transform(((progress - from) / (to - from)).clamp(0.0, 1.0));
+
+  /// Menggambar [shape] yang membesar dari [origin], tidak pernah dari nol.
+  void _grow(Canvas canvas, Offset origin, double t, VoidCallback shape) {
+    if (t <= 0) return;
+    final scale = .6 + .4 * t;
+    canvas
+      ..save()
+      ..translate(origin.dx, origin.dy)
+      ..scale(scale)
+      ..translate(-origin.dx, -origin.dy);
+    shape();
+    canvas.restore();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -60,21 +81,24 @@ class _IfinMarkPainter extends CustomPainter {
 
     canvas.save();
     canvas.scale(w / 100, h / 100);
-    canvas.drawCircle(
-        const Offset(27, 17), 12, Paint()..color = dot.withValues(alpha: .15));
-    canvas.drawCircle(
-        const Offset(27, 17),
-        9,
-        Paint()
-          ..shader =
-              RadialGradient(colors: [Color.lerp(dot, Colors.white, .45)!, dot])
-                  .createShader(const Rect.fromLTWH(18, 8, 18, 18)));
+    _grow(canvas, const Offset(27, 17), _part(.45, .85), () {
+      canvas.drawCircle(const Offset(27, 17), 12,
+          Paint()..color = dot.withValues(alpha: .15));
+      canvas.drawCircle(
+          const Offset(27, 17),
+          9,
+          Paint()
+            ..shader = RadialGradient(
+                    colors: [Color.lerp(dot, Colors.white, .45)!, dot])
+                .createShader(const Rect.fromLTWH(18, 8, 18, 18)));
+    });
     final left = Path()
       ..moveTo(35, 31)
       ..cubicTo(9, 26, 4, 55, 11, 71)
       ..cubicTo(26, 66, 39, 49, 35, 31)
       ..close();
-    canvas.drawPath(left, Paint()..color = leafDark);
+    _grow(canvas, const Offset(12, 72), _part(0, .6),
+        () => canvas.drawPath(left, Paint()..color = leafDark));
     final top = Path()
       ..moveTo(40, 48)
       ..cubicTo(38, 21, 57, 9, 73, 5)
@@ -86,36 +110,46 @@ class _IfinMarkPainter extends CustomPainter {
         end: Alignment.bottomRight,
         colors: [Color.lerp(leaf, AppColors.green300, .45)!, leaf],
       ).createShader(const Rect.fromLTWH(10, 5, 70, 85));
-    canvas.drawPath(top, leafPaint);
+    _grow(canvas, const Offset(40, 48), _part(.15, .75),
+        () => canvas.drawPath(top, leafPaint));
     final bottom = Path()
       ..moveTo(13, 77)
       ..cubicTo(31, 77, 47, 47, 65, 42)
       ..cubicTo(78, 69, 46, 98, 20, 84)
       ..close();
-    canvas.drawPath(bottom, leafPaint);
-    canvas.drawPath(
-        Path()
-          ..moveTo(25, 78)
-          ..quadraticBezierTo(44, 72, 57, 53),
-        Paint()
-          ..color = Colors.white.withValues(alpha: .28)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round);
+    _grow(canvas, const Offset(14, 80), _part(0, .6), () {
+      canvas.drawPath(bottom, leafPaint);
+      canvas.drawPath(
+          Path()
+            ..moveTo(25, 78)
+            ..quadraticBezierTo(44, 72, 57, 53),
+          Paint()
+            ..color = Colors.white.withValues(alpha: .28)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round);
+    });
     final arrowStroke = Paint()
       ..color = arrow
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(
-        Path()
-          ..moveTo(66, 66)
-          ..cubicTo(77, 53, 78, 43, 81, 32)
-          ..moveTo(73, 35)
-          ..lineTo(83, 27)
-          ..lineTo(85, 39),
-        arrowStroke);
+    final shaft = Path()
+      ..moveTo(66, 66)
+      ..cubicTo(77, 53, 78, 43, 81, 32);
+    final drawn = _part(.4, 1);
+    if (drawn >= 1) {
+      canvas.drawPath(
+          shaft
+            ..moveTo(73, 35)
+            ..lineTo(83, 27)
+            ..lineTo(85, 39),
+          arrowStroke);
+    } else if (drawn > 0) {
+      final line = shaft.computeMetrics().first;
+      canvas.drawPath(line.extractPath(0, line.length * drawn), arrowStroke);
+    }
     canvas.restore();
   }
 
@@ -124,291 +158,73 @@ class _IfinMarkPainter extends CustomPainter {
       old.leaf != leaf ||
       old.leafDark != leafDark ||
       old.arrow != arrow ||
-      old.dot != dot;
+      old.dot != dot ||
+      old.progress != progress;
+}
+
+/// Logo yang tumbuh sekali lalu diam. Hanya untuk momen yang jarang: halaman
+/// masuk dan daftar yang masih kosong. Tanpa gerak bila pengguna memintanya.
+class GrowingMark extends StatelessWidget {
+  final double size;
+  final bool light;
+  const GrowingMark({
+    super.key,
+    this.size = 72,
+    this.light = false,
+  });
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: AppMotion.reduced(context) ? 1 : 0, end: 1),
+          duration: AppMotion.grow,
+          builder: (context, value, _) => RepaintBoundary(
+              child: IfinMark(
+                  size: size,
+                  progress: value,
+                  leafColor: light ? AppColors.green300 : null))));
 }
 
 /// Logo + wordmark horizontal (untuk header/login).
 class IfinWordmark extends StatelessWidget {
   final double markSize;
   final String title;
-  final String? subtitle;
-  final bool light; // true = teks putih (di atas gradient gelap)
+  final bool light;
+  // true = teks putih (di atas gradient gelap)
 
-  const IfinWordmark({
-    super.key,
-    this.markSize = 42,
-    this.title = 'iFintrack',
-    this.subtitle,
-    this.light = false,
-  });
+  const IfinWordmark(
+      {super.key,
+      this.markSize = 42,
+      this.title = 'iFintrack',
+      this.light = false});
 
   @override
   Widget build(BuildContext context) {
     final textColor =
         light ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    final mutedColor = light
-        ? Colors.white.withValues(alpha: 0.72)
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        width: markSize,
-        height: markSize,
-        decoration: BoxDecoration(
-          color: light
-              ? Colors.white.withValues(alpha: 0.14)
-              : AppColors.green900.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(markSize * 0.30),
-        ),
-        padding: EdgeInsets.all(markSize * 0.14),
-        child: IfinMark(
-          size: markSize * 0.72,
-          leafColor: light ? AppColors.green300 : null,
-          leafDark: light ? const Color(0xFF62B995) : null,
-          arrowColor: light ? AppColors.gold : null,
-          dotColor: light ? AppColors.gold : null,
-        ),
-      ),
-      const SizedBox(width: 11),
-      Flexible(
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GrowingMark(size: markSize, light: light),
+        const SizedBox(width: AppSpace.md),
+        Flexible(
           child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AppTypography.family,
-              fontSize: markSize * 0.42,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-              height: 1.1,
-              color: textColor,
-            ),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontFamily: AppTypography.family,
+                      fontSize: markSize * 0.42,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                      color: textColor)),
+            ],
           ),
-          if (subtitle != null)
-            Text(
-              subtitle!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppTypography.family,
-                fontSize: markSize * 0.24,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 1.2,
-                color: mutedColor,
-              ),
-            ),
-        ],
-      )),
-    ]);
-  }
-}
-
-/// Ornamen daun transparan untuk latar hero (seperti ilustrasi showcase).
-class LeafBackdrop extends StatelessWidget {
-  final double size;
-  final Color color;
-  final double rotation;
-  const LeafBackdrop({
-    super.key,
-    this.size = 180,
-    this.color = const Color(0x22FFFFFF),
-    this.rotation = -0.5,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: rotation,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(painter: _LeafPainter(color)),
-      ),
-    );
-  }
-}
-
-class _LeafPainter extends CustomPainter {
-  final Color color;
-  _LeafPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final p = Paint()..color = color;
-    final path = Path()
-      ..moveTo(w * 0.5, h * 0.02)
-      ..cubicTo(w * 0.95, h * 0.25, w * 0.95, h * 0.72, w * 0.5, h * 0.98)
-      ..cubicTo(w * 0.05, h * 0.72, w * 0.05, h * 0.25, w * 0.5, h * 0.02)
-      ..close();
-    canvas.drawPath(path, p);
-    final vein = Paint()
-      ..color = color.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.012;
-    canvas.drawLine(Offset(w * 0.5, h * 0.05), Offset(w * 0.5, h * 0.95), vein);
-    for (var i = 1; i <= 4; i++) {
-      final t = 0.18 + i * 0.15;
-      canvas.drawLine(
-        Offset(w * 0.5, h * t),
-        Offset(w * (0.5 - 0.22 + i * 0.03), h * (t + 0.10)),
-        vein,
-      );
-      canvas.drawLine(
-        Offset(w * 0.5, h * t),
-        Offset(w * (0.5 + 0.22 - i * 0.03), h * (t + 0.10)),
-        vein,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LeafPainter old) => old.color != color;
-}
-
-/// Donut chart ringan (tanpa dependency chart) untuk ringkasan kategori.
-class DonutChart extends StatelessWidget {
-  final List<({String label, double value, Color color})> slices;
-  final double size;
-  final double thickness;
-  final Widget? center;
-  const DonutChart({
-    super.key,
-    required this.slices,
-    this.size = 132,
-    this.thickness = 16,
-    this.center,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final total = slices.fold<double>(0, (s, e) => s + e.value);
-    // RepaintBoundary: chart hanya digambar ulang saat datanya berubah,
-    // tidak setiap kali daftar di sekitarnya scroll.
-    return RepaintBoundary(
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter:
-              _DonutPainter(slices: slices, total: total, thickness: thickness),
-          child: Center(child: center),
         ),
-      ),
-    );
-  }
-}
-
-class _DonutPainter extends CustomPainter {
-  final List<({String label, double value, Color color})> slices;
-  final double total;
-  final double thickness;
-  _DonutPainter(
-      {required this.slices, required this.total, required this.thickness});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromCircle(
-        center: size.center(Offset.zero), radius: (size.width - thickness) / 2);
-    final base = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = thickness
-      ..color = Colors.black.withValues(alpha: 0.06);
-    canvas.drawCircle(rect.center, rect.width / 2, base);
-
-    if (total <= 0) return;
-    var start = -math.pi / 2;
-    const gap = 0.035;
-    for (final s in slices) {
-      if (s.value <= 0) continue;
-      final sweep = (s.value / total) * (math.pi * 2) - gap;
-      if (sweep <= 0) continue;
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = thickness
-        ..strokeCap = StrokeCap.round
-        ..color = s.color;
-      canvas.drawArc(rect, start, sweep, false, paint);
-      start += sweep + gap;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DonutPainter old) =>
-      old.total != total || old.slices != slices;
-}
-
-/// Bar chart vertikal sederhana (pengganti chart isometrik web).
-class MiniBars extends StatelessWidget {
-  final List<({String label, double value})> bars;
-  final Color color;
-  final double height;
-  final bool showLabels;
-  const MiniBars({
-    super.key,
-    required this.bars,
-    this.color = AppColors.green700,
-    this.height = 120,
-    this.showLabels = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (bars.isEmpty) return const SizedBox.shrink();
-    final maxV =
-        bars.map((b) => b.value).fold<double>(0, (a, b) => a > b ? a : b);
-    return RepaintBoundary(
-      child: SizedBox(
-        height: height,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < bars.length; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Flexible(
-                        child: FractionallySizedBox(
-                          heightFactor: maxV <= 0
-                              ? 0.04
-                              : (bars[i].value / maxV).clamp(0.04, 1.0),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  color,
-                                  color.withValues(alpha: 0.55),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (showLabels) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          bars[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
@@ -457,14 +273,13 @@ class MenuIcon extends StatelessWidget {
         color, dark ? Colors.white : AppColors.textLight, dark ? .3 : .2)!;
     return ExcludeSemantics(
       child: SizedBox.square(
-          dimension: 44,
+          dimension: 40,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: color.withValues(alpha: dark ? .2 : .09),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withValues(alpha: .14)),
+              color: color.withValues(alpha: dark ? .2 : .1),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Center(child: Icon(icon, size: 22, color: foreground)),
+            child: Center(child: Icon(icon, size: 20, color: foreground)),
           )),
     );
   }

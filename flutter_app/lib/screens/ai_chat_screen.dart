@@ -9,8 +9,8 @@ import '../service/api_error.dart';
 import '../service/chat_media.dart';
 import '../service/session_store.dart';
 import '../store/app_store.dart';
+import '../theme.dart';
 import '../widgets/ai_activity.dart';
-import '../widgets/brand.dart';
 import '../widgets/chat_theme.dart';
 import '../widgets/common.dart' show ListSearchField;
 
@@ -804,7 +804,6 @@ class _AiScreenState extends State<AiScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Theme(
         data: chatTheme(Theme.of(context)),
         child: Scaffold(
@@ -824,22 +823,6 @@ class _AiScreenState extends State<AiScreen> {
                                           Navigator.maybePop(context),
                                       icon:
                                           const Icon(Icons.arrow_back_rounded)),
-                                  IconButton(
-                                      tooltip: 'Buka daftar chat',
-                                      onPressed: _locked || !_enabled
-                                          ? null
-                                          : _history,
-                                      icon: const Icon(
-                                          Icons.view_sidebar_outlined)),
-                                  IconButton(
-                                      tooltip: 'Chat baru',
-                                      onPressed: _locked || !_enabled
-                                          ? null
-                                          : () {
-                                              _question.clear();
-                                              _load(fresh: true);
-                                            },
-                                      icon: const Icon(Icons.edit_square)),
                                   Expanded(
                                       child: Padding(
                                           padding: const EdgeInsets.symmetric(
@@ -849,17 +832,10 @@ class _AiScreenState extends State<AiScreen> {
                                                   CrossAxisAlignment.start,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Row(children: [
-                                                  const IfinMark(size: 16),
-                                                  const SizedBox(width: 6),
-                                                  Flexible(
-                                                      child: Text('Tebby',
-                                                          style:
-                                                              Theme.of(context)
-                                                                  .textTheme
-                                                                  .bodySmall))
-                                                ]),
-                                                const SizedBox(height: 4),
+                                                Text('Tebby',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall),
                                                 Text(
                                                     _loading
                                                         ? 'Memuat chat…'
@@ -876,6 +852,22 @@ class _AiScreenState extends State<AiScreen> {
                                                         .textTheme
                                                         .titleSmall),
                                               ]))),
+                                  IconButton(
+                                      tooltip: 'Buka daftar chat',
+                                      onPressed: _locked || !_enabled
+                                          ? null
+                                          : _history,
+                                      icon: const Icon(Icons.history_rounded)),
+                                  IconButton(
+                                      tooltip: 'Chat baru',
+                                      onPressed: _locked || !_enabled
+                                          ? null
+                                          : () {
+                                              _question.clear();
+                                              _load(fresh: true);
+                                            },
+                                      icon: const Icon(
+                                          Icons.add_comment_outlined)),
                                   PopupMenuButton<String>(
                                       tooltip: 'Menu chat',
                                       enabled: !_locked && _threadId != null,
@@ -898,7 +890,7 @@ class _AiScreenState extends State<AiScreen> {
                                                 child: Text('Hapus chat'))
                                           ]),
                                 ])),
-                            Divider(height: 1, color: cs.outline),
+                            const Divider(),
                           ],
                           Expanded(
                               child: Stack(children: [
@@ -988,7 +980,7 @@ class _AiScreenState extends State<AiScreen> {
                   decoration: BoxDecoration(
                       border: Border.all(
                           color: Theme.of(context).colorScheme.error),
-                      borderRadius: BorderRadius.circular(16)),
+                      borderRadius: BorderRadius.circular(AppRadius.lg)),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1031,7 +1023,7 @@ class _AiScreenState extends State<AiScreen> {
                   padding: EdgeInsets.all(mine ? 16 : 0),
                   decoration: BoxDecoration(
                       color: mine ? cs.primaryContainer : null,
-                      borderRadius: BorderRadius.circular(18)),
+                      borderRadius: BorderRadius.circular(AppRadius.lg)),
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1108,7 +1100,7 @@ class _AiScreenState extends State<AiScreen> {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             border: Border.all(
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
-            borderRadius: BorderRadius.circular(16)),
+            borderRadius: BorderRadius.circular(AppRadius.lg)),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(titles[proposal['tool']] ?? 'Usulan perubahan',
@@ -1235,8 +1227,7 @@ class _AiScreenState extends State<AiScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                   decoration: BoxDecoration(
                       color: cs.surfaceContainerHighest,
-                      border: Border.all(color: cs.onSurfaceVariant),
-                      borderRadius: BorderRadius.circular(22)),
+                      borderRadius: BorderRadius.circular(AppRadius.xl)),
                   child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1412,7 +1403,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                       onPressed: () => Navigator.pop(context, 'new'),
-                      icon: const Icon(Icons.edit_square),
+                      icon: const Icon(Icons.add_comment_outlined),
                       label: const Text('Chat baru')),
                   const SizedBox(height: 12),
                   filtered.isEmpty

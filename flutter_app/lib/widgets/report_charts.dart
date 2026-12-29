@@ -94,13 +94,49 @@ class _DonutPainter extends CustomPainter {
       old.colors != colors;
 }
 
-class ReportTrend extends StatelessWidget {
+class ReportTrend extends StatefulWidget {
   final List<ReportBucket> buckets;
   final int? direction;
   const ReportTrend({super.key, required this.buckets, this.direction});
 
   @override
+  State<ReportTrend> createState() => _ReportTrendState();
+}
+
+class _ReportTrendState extends State<ReportTrend> {
+  static const _slot = 64.0;
+  late ScrollController _scroll = _controller();
+
+  /// Mulai dari transaksi terakhir, bukan dari awal periode yang masih kosong.
+  ScrollController _controller() {
+    final direction = widget.direction;
+    final last = widget.buckets.lastIndexWhere((b) => direction == null
+        ? b.income != 0 || b.expense != 0
+        : b.value(direction) != 0);
+    return ScrollController(initialScrollOffset: math.max(0, last - 3) * _slot);
+  }
+
+  @override
+  void didUpdateWidget(ReportTrend old) {
+    super.didUpdateWidget(old);
+    if (old.buckets == widget.buckets && old.direction == widget.direction) {
+      return;
+    }
+    final previous = _scroll;
+    _scroll = _controller();
+    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final buckets = widget.buckets;
+    final direction = widget.direction;
     if (buckets.isEmpty)
       return const Padding(
           padding: EdgeInsets.all(20),
@@ -111,7 +147,7 @@ class ReportTrend extends StatelessWidget {
             v,
             direction == null
                 ? math.max(b.income, b.expense).toDouble()
-                : b.value(direction!).toDouble()));
+                : b.value(direction).toDouble()));
     final incomeColor = toneColor(context, 'income');
     final expenseColor = toneColor(context, 'expense');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -126,11 +162,13 @@ class ReportTrend extends StatelessWidget {
           style: Theme.of(context).textTheme.labelSmall),
       const SizedBox(height: 6),
       SingleChildScrollView(
+          key: ValueKey(_scroll),
+          controller: _scroll,
           scrollDirection: Axis.horizontal,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             for (final bucket in buckets)
               SizedBox(
-                  width: 64,
+                  width: _slot,
                   child: Column(children: [
                     Semantics(
                       label:
@@ -168,7 +206,7 @@ class ReportTrend extends StatelessWidget {
   }
 
   Widget _bar(num amount, double maximum, Color color) => Container(
-        width: direction == null ? 18 : 32,
+        width: widget.direction == null ? 18 : 32,
         height: amount == 0 ? 2 : math.max(3, amount / maximum * 120),
         decoration: BoxDecoration(
             color: amount == 0 ? color.withValues(alpha: 0.15) : color,
