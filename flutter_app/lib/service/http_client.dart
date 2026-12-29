@@ -88,7 +88,12 @@ Future<ApiResponse> request(
       ['POST', 'PUT', 'PATCH', 'DELETE'].contains(method)) {
     throw ApiError('Profil izin tidak mengizinkan tindakan ini.', status: 403);
   }
-  final url = buildUri(path, host, opts.query);
+  final origin = SessionStore.httpsOrigin(host);
+  if (origin == null ||
+      (opts.auth && origin != SessionStore.httpsOrigin(session.host))) {
+    throw ApiError('Alamat server tidak diizinkan.', status: 400);
+  }
+  final url = buildUri(path, origin, opts.query);
   final headers = <String, String>{...(opts.headers ?? {})};
 
   if (opts.auth && session.token.isNotEmpty) {
@@ -104,6 +109,7 @@ Future<ApiResponse> request(
     if (opts.bodyBytes != null && opts.boundary != null) {
       // Package multipart menambahkan boundary ke Content-Type.
       final req = http.MultipartRequest(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..files.add(http.MultipartFile.fromBytes('file', opts.bodyBytes!,
             filename: opts.boundary));
@@ -117,6 +123,7 @@ Future<ApiResponse> request(
               '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
           .join('&');
       final req = http.Request(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..body = body;
       return client.send(req).then(http.Response.fromStream);
@@ -124,12 +131,15 @@ Future<ApiResponse> request(
     if (opts.json != null) {
       headers['Content-Type'] = 'application/json';
       final req = http.Request(method, url)
+        ..followRedirects = false
         ..headers.addAll(headers)
         ..encoding = Encoding.getByName('utf-8')!
         ..body = jsonEncode(opts.json);
       return client.send(req).then(http.Response.fromStream);
     }
-    final req = http.Request(method, url)..headers.addAll(headers);
+    final req = http.Request(method, url)
+      ..followRedirects = false
+      ..headers.addAll(headers);
     return client.send(req).then(http.Response.fromStream);
   }
 
@@ -168,7 +178,16 @@ Future<ApiResponse> request(
 
   _emit(method, path, url, host, response.statusCode, started,
       response.statusCode >= 200 && response.statusCode < 300, null,
-      request: opts.json, response: data);
+      request: opts.json,
+      // Session probes can return a principal, credentials or internal health data.
+      response: [
+        Cfg.akunTest,
+        Cfg.actuatorHealth,
+        Cfg.loginPath,
+        Cfg.loginV2Path
+      ].contains(path)
+          ? null
+          : data);
 
   final flatHeaders = <String, String>{};
   response.headers.forEach((k, v) => flatHeaders[k.toLowerCase()] = v);
@@ -224,9 +243,7 @@ Object? redactLogValue(Object? value, [int depth = 0]) {
   if (value is Map)
     return <String, dynamic>{
       for (final e in value.entries)
-        '${e.key}': RegExp(r'password|token|authorization|salt|pwdhash',
-                    caseSensitive: false)
-                .hasMatch('${e.key}')
+        '${e.key}': isSensitiveField('${e.key}')
             ? '[redacted]'
             : redactLogValue(e.value, depth + 1),
     };

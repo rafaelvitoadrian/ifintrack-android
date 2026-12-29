@@ -12,6 +12,7 @@ import '../store/app_store.dart';
 import '../widgets/ai_activity.dart';
 import '../widgets/brand.dart';
 import '../widgets/chat_theme.dart';
+import '../widgets/common.dart' show ListSearchField;
 
 const suggestions = [
   'Berapa pengeluaran bulan lalu?',
@@ -1180,6 +1181,24 @@ class _AiScreenState extends State<AiScreen> {
 
   Widget _composer() {
     final cs = Theme.of(context).colorScheme;
+    final canSend = !_locked &&
+        _enabled &&
+        (_question.text.trim().isNotEmpty || _attachment != null);
+    final action = IconButton.filled(
+      tooltip: _busy ? 'Hentikan respons' : 'Kirim pesan',
+      style: IconButton.styleFrom(
+        foregroundColor: cs.onPrimary,
+        backgroundColor: cs.primary,
+        disabledForegroundColor: cs.onSurfaceVariant,
+        disabledBackgroundColor: cs.surfaceContainerHighest,
+      ),
+      onPressed: _busy
+          ? _stop
+          : canSend
+              ? () => _send()
+              : null,
+      icon: Icon(_busy ? Icons.stop_rounded : Icons.arrow_upward_rounded),
+    );
     if (_compactInput) {
       return Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -1195,20 +1214,7 @@ class _AiScreenState extends State<AiScreen> {
                     decoration: const InputDecoration(
                         labelText: 'Pesan untuk Tebby', counterText: ''))),
             const SizedBox(width: 8),
-            if (_busy)
-              IconButton.filled(
-                  tooltip: 'Hentikan respons',
-                  onPressed: _stop,
-                  icon: const Icon(Icons.stop_rounded))
-            else
-              IconButton.filled(
-                  tooltip: 'Kirim pesan',
-                  onPressed: _locked ||
-                          !_enabled ||
-                          (_question.text.trim().isEmpty && _attachment == null)
-                      ? null
-                      : () => _send(),
-                  icon: const Icon(Icons.arrow_upward_rounded)),
+            action,
           ]));
     }
     return Padding(
@@ -1356,21 +1362,7 @@ class _AiScreenState extends State<AiScreen> {
                                           child: Text('Dikte bahasa Inggris'))
                                     ]),
                           const SizedBox(width: 4),
-                          if (_busy)
-                            IconButton.filled(
-                                tooltip: 'Hentikan respons',
-                                onPressed: _stop,
-                                icon: const Icon(Icons.stop_rounded))
-                          else
-                            IconButton.filled(
-                                tooltip: 'Kirim pesan',
-                                onPressed: _locked ||
-                                        !_enabled ||
-                                        (_question.text.trim().isEmpty &&
-                                            _attachment == null)
-                                    ? null
-                                    : () => _send(),
-                                icon: const Icon(Icons.arrow_upward_rounded)),
+                          action,
                         ]),
                       ])),
             ]));
@@ -1411,11 +1403,9 @@ class _HistorySheetState extends State<_HistorySheet> {
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(Icons.close_rounded))
                   ]),
-                  TextField(
-                      autofocus: false,
-                      decoration: const InputDecoration(
-                          labelText: 'Cari chat',
-                          prefixIcon: Icon(Icons.search_rounded)),
+                  ListSearchField(
+                      label: 'Cari chat',
+                      hint: 'Judul percakapan',
                       onChanged: (v) => setState(() {
                             _search = v;
                           })),

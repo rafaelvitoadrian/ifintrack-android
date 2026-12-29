@@ -1,0 +1,235 @@
+name: Android CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      direct_qa_release:
+        description: 'Build, verify and publish both QA APKs directly to a prerelease'
+        type: boolean
+        default: false
+      publish_qa_run_id:
+        description: 'Publish the two QA APKs from an existing successful Android CI run, without rebuilding'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Repository and Flutter checks
+    if: inputs.publish_qa_run_id == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 ci/check_repository.py
+          python3 -m unittest discover -s ci/tests -v
+      - uses: ./.github/actions/flutter-setup
+      - name: Analyze and test Flutter
+        working-directory: flutter_app
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub --flavor notifications
+          flutter test --no-pub --flavor basic test/basic_variant_test.dart
+
+  qa:
+    name: QA APK (${{ matrix.flavor }})
+    needs: checks
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && !inputs.direct_qa_release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      matrix:
+        flavor: [basic, notifications]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/flutter-setup
+      - run: bash ci/android-setup.sh
+      - name: Build QA APK
+        working-directory: flutter_app
+        env:
+          IFINTRACK_QA: '1'
+          FLAVOR: ${{ matrix.flavor }}
+        run: bash ../ci/build_qa_apk.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iFintrack-${{ matrix.flavor }}-QA
+          path: .ci-artifacts/*.apk
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  direct-qa:
+    name: Publish verified iFintrack APKs
+    permissions:
+      contents: write
+    needs: checks
+    if: inputs.direct_qa_release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Reserve disk for both Android builds on the hosted runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/android/sdk/system-images /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h .
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/flutter-setup
+      - run: bash ci/android-setup.sh
+      - name: Build and verify both flavors
+        working-directory: flutter_app
+        env:
+          IFINTRACK_QA: '1'
+        run: |
+          FLAVOR=basic bash ../ci/build_qa_apk.sh
+          FLAVOR=notifications bash ../ci/build_qa_apk.sh
+      - name: Publish QA prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ifintrack-qa-${GITHUB_SHA:0:7}"
+          gh release create "$tag" .ci-artifacts/*.apk --target "$GITHUB_SHA" --prerelease --title 'iFintrack Android — audit keamanan dan UI (QA)' --notes-file docs/ANDROID_SECURITY_REVIEW.md
+
+  signed:
+    name: Signed Android release (${{ matrix.flavor }})
+    needs: checks
+    if: github.ref_type == 'tag' && vars.BUILD_ANDROID_RELEASE == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: android-release
+    strategy:
+      matrix:
+        flavor: [basic, notifications]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/flutter-setup
+      - run: bash ci/android-setup.sh
+      - name: Build signed APK and AAB
+        env:
+          API_HOST: ${{ vars.API_HOST }}
+          AGENT_HOST: ${{ vars.AGENT_HOST }}
+          ANDROID_VERSION_CODE_BASE: ${{ vars.ANDROID_VERSION_CODE_BASE }}
+          ANDROID_FLAVOR: ${{ matrix.flavor }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: python3 ci/android_release.py
+      - name: Verify package and signature
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+        run: |
+          python3 flutter_app/tool/verify_variant_apks.py \
+            --tools "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/35.0.0" \
+            --output ".ci-artifacts/verified-$FLAVOR.json" .ci-artifacts/*.apk
+          jarsigner -verify .ci-artifacts/*.aab
+          mv .ci-artifacts/SHA256SUMS.txt ".ci-artifacts/SHA256SUMS-$FLAVOR.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed-${{ matrix.flavor }}
+          path: |
+            .ci-artifacts/*.apk
+            .ci-artifacts/*.aab
+            .ci-artifacts/SHA256SUMS-*.txt
+            .ci-artifacts/verified-*.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Attach signed files to GitHub Release
+    needs: signed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: signed-*
+          path: signed-assets
+          merge-multiple: true
+      - name: Verify checksums and upload
+        working-directory: signed-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum --check SHA256SUMS-*.txt
+          if ! gh release view "$RELEASE_TAG" >/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --prerelease --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" *.apk *.aab SHA256SUMS-*.txt verified-*.json
+
+  publish-qa:
+    name: Publish existing CI APKs to GitHub Release
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_qa_run_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download verified CI artifacts and publish both APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_RUN: ${{ inputs.publish_qa_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" > source-run.json
+          jq -e '.conclusion == "success" and .path == ".github/workflows/android.yml" and .event == "workflow_dispatch"' source-run.json
+          SOURCE_SHA=$(jq -r '.head_sha' source-run.json)
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          RELEASE_TAG="ifintrack-qa-${SOURCE_SHA:0:7}"
+          gh run download "$SOURCE_RUN" --name iFintrack-basic-QA --dir apks
+          gh run download "$SOURCE_RUN" --name iFintrack-notifications-QA --dir apks
+          test -s apks/iFintrack-basic-QA.apk
+          test -s apks/iFintrack-notifications-QA.apk
+          unzip -tq apks/iFintrack-basic-QA.apk
+          unzip -tq apks/iFintrack-notifications-QA.apk
+          {
+            echo "Build Android iFintrack pada commit $SOURCE_SHA."
+            echo
+            echo 'Koneksi API memakai HTTPS. Antrean notifikasi baru memerlukan Android Keystore. Kedua varian memakai nama iFintrack.'
+            echo
+            echo "Kedua APK diambil langsung dari hasil GitHub Actions https://github.com/$GH_REPO/actions/runs/$SOURCE_RUN tanpa build ulang di VM."
+            echo
+            echo 'Build QA/debug dengan backend development. Signing produksi belum tersedia. Belum diuji pada perangkat Android fisik.'
+            echo
+            echo '- basic tanpa pembaca notifikasi bank.'
+            echo '- notifications menyertakan alur draf notifikasi bank dengan persetujuan pengguna.'
+            echo
+            echo 'SHA-256'
+            echo '```'
+            (cd apks && sha256sum *.apk)
+            echo '```'
+          } > notes.md
+          gh release create "$RELEASE_TAG" apks/iFintrack-basic-QA.apk apks/iFintrack-notifications-QA.apk --target "$SOURCE_SHA" --prerelease --title 'iFintrack — Android QA' --notes-file notes.md

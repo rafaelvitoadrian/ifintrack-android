@@ -45,7 +45,7 @@ class AkunApp extends StatelessWidget {
       builder: (context, _) {
         final mode = SessionStore.instance.themeMode;
         return MaterialApp(
-          title: 'iFintract',
+          title: 'iFintrack',
           debugShowCheckedModeBanner: false,
           theme: _lightTheme,
           darkTheme: _darkTheme,
@@ -147,7 +147,7 @@ class _AccessGateState extends State<_AccessGate> {
               body: SafeArea(
                   child: Center(
                       child: ContentWidth(
-                          child: Padding(
+                          child: SingleChildScrollView(
                               padding: const EdgeInsets.all(24),
                               child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -179,7 +179,7 @@ class _BootSplash extends StatelessWidget {
           const IfinMark(size: 54),
           const SizedBox(height: 14),
           Text(
-            'iFintract',
+            'iFintrack',
             style: TextStyle(
               fontFamily: AppTypography.family,
               fontSize: 17,

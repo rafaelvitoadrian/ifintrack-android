@@ -249,14 +249,14 @@ void main() {
     expect(gate.account!['name'], 'Kantong 28');
 
     await show(tester, const AccountScreen());
-    expect(find.text('30 kantong'), findsOneWidget);
+    expect(find.text('Total dari 30 kantong'), findsOneWidget);
     expect(find.text('Rp3.\u200B000'), findsOneWidget);
     expect(find.text('Kantong 30'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Kantong 30');
     await tester.pump(const Duration(milliseconds: 350));
     await _settle(tester);
     expect(find.text('Kantong 30'), findsWidgets);
-    expect(find.text('30 kantong'), findsOneWidget,
+    expect(find.text('Total dari 30 kantong'), findsOneWidget,
         reason: 'The total must not follow the search');
   });
 
@@ -266,13 +266,13 @@ void main() {
     await show(tester, const KategoriScreen());
     expect(find.text('40 kategori di kantong ini'), findsOneWidget);
     expect(find.text('25 dari 40 kategori'), findsOneWidget);
-    await tester.tap(find.text('Pemasukan').last);
+    await tester.tap(find.text('Pemasukan').at(1));
     await _settle(tester);
     expect(server.requests.last.queryParameters['category_type'], '1');
     expect(find.text('Kategori 11'), findsNothing);
 
     await show(tester, const UsersScreen());
-    expect(find.text('25 dari 26 user'), findsOneWidget);
+    expect(find.text('25 dari 26 pengguna'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'user26');
     await tester.pump(const Duration(milliseconds: 350));
     await _settle(tester);

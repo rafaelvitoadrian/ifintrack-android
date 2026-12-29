@@ -37,10 +37,6 @@ Future<void> capture(WidgetTester tester, String name) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    await (FontLoader('Poppins')
-          ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-          ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf')))
-        .load();
     await (FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();

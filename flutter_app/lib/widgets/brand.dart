@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Mark logo iFintract: bentuk daun + panah pertumbuhan.
+/// Mark logo iFintrack: bentuk daun + panah pertumbuhan.
 class IfinMark extends StatelessWidget {
   final double size;
   final Color? leafColor;
@@ -137,7 +137,7 @@ class IfinWordmark extends StatelessWidget {
   const IfinWordmark({
     super.key,
     this.markSize = 42,
-    this.title = 'iFintract',
+    this.title = 'iFintrack',
     this.subtitle,
     this.light = false,
   });

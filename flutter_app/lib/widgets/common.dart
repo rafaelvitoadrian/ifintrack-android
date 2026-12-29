@@ -1,9 +1,11 @@
-/// Komponen bersama mengikuti token warna, jarak, dan radius iFintract.
+/// Komponen bersama mengikuti token warna, jarak, dan radius iFintrack.
 library;
 
 import 'dart:convert' show JsonEncoder;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
+
 import '../service/diagnostics.dart';
 import '../service/access_store.dart';
 
@@ -14,12 +16,55 @@ import 'brand.dart' show BalanceBackdrop;
 import 'category_selector.dart' show categoryIcon;
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
+import '../util/list_page.dart' show maxSearchLength;
 
 const jsonPretty = JsonEncoder.withIndent('  ');
 
 /// Lebar maksimum konten. Di ponsel tidak berpengaruh; di tablet/BlueStacks
 /// (layar lebar) konten tetap terbaca alih-alih melar mengikuti layar.
 const double kContentMaxWidth = 720;
+
+/// Lives for the signed-in home shell, across refreshes and pocket switches.
+class BalancePrivacy extends InheritedNotifier<ValueNotifier<bool>> {
+  const BalancePrivacy({
+    super.key,
+    required super.notifier,
+    required super.child,
+  });
+
+  static bool hidden(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<BalancePrivacy>()
+          ?.notifier
+          ?.value ??
+      false;
+
+  static void toggle(BuildContext context) {
+    final state =
+        context.getInheritedWidgetOfExactType<BalancePrivacy>()!.notifier!;
+    state.value = !state.value;
+  }
+}
+
+class BalanceToggle extends StatelessWidget {
+  const BalanceToggle({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final hidden = BalancePrivacy.hidden(context);
+    return IconButton(
+      tooltip: hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo',
+      onPressed: () => BalancePrivacy.toggle(context),
+      style: IconButton.styleFrom(
+        foregroundColor: isDarkMode(context) ? AppColors.amber : Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: .07),
+      ),
+      icon: Icon(
+        hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+        size: AppSpace.xl,
+      ),
+    );
+  }
+}
 
 /// Content-driven tiles wrap at narrow widths and at large accessibility text.
 class AdaptiveTiles extends StatelessWidget {
@@ -54,6 +99,107 @@ class ContentWidth extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,
       ),
+    );
+  }
+}
+
+class ListSearchField extends StatefulWidget {
+  final String label;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  const ListSearchField({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  @override
+  State<ListSearchField> createState() => _ListSearchFieldState();
+}
+
+class _ListSearchFieldState extends State<ListSearchField> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+      controller: _controller,
+      textInputAction: TextInputAction.search,
+      inputFormatters: [LengthLimitingTextInputFormatter(maxSearchLength)],
+      decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _controller.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Hapus pencarian',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    _controller.clear();
+                    widget.onChanged('');
+                  },
+                ),
+        ),
+        onChanged: widget.onChanged,
+      );
+}
+
+class CashDirectionSelector extends StatelessWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+  const CashDirectionSelector({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option(int direction, String label, Color color) {
+      final selected = value == direction;
+      final scheme = Theme.of(context).colorScheme;
+      return Semantics(
+        selected: selected,
+        inMutuallyExclusiveGroup: true,
+        child: TextButton(
+          onPressed: () => onChanged(direction),
+          style: TextButton.styleFrom(
+            foregroundColor: selected ? Colors.white : scheme.onSurface,
+            backgroundColor: selected ? color : scheme.surfaceContainerHighest,
+            padding: const EdgeInsets.all(AppSpace.sm),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            animationDuration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : kThemeChangeDuration,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (selected) ...[
+                const Icon(Icons.check_rounded, size: AppSpace.lg),
+                const SizedBox(width: AppSpace.xs),
+              ],
+              Flexible(child: Text(label, textAlign: TextAlign.center)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AdaptiveTiles(
+      children: [
+        option(1, 'Pemasukan', AppColors.income),
+        option(2, 'Pengeluaran', AppColors.expense),
+      ],
     );
   }
 }
@@ -236,23 +382,21 @@ class AppCard extends StatelessWidget {
                 : AppColors.lineLight.withValues(alpha: 0.9),
           ),
     );
-    if (onTap == null)
-      return Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: decoration,
-          child: child);
+    final content = Padding(
+      padding: padding,
+      child: SizedBox(width: double.infinity, child: child),
+    );
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: Ink(
         decoration: decoration,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(
-              padding: padding,
-              child: SizedBox(width: double.infinity, child: child)),
-        ),
+        child: onTap == null
+            ? content
+            : InkWell(
+                borderRadius: BorderRadius.circular(radius),
+                onTap: onTap,
+                child: content,
+              ),
       ),
     );
   }
@@ -690,12 +834,10 @@ class JsonViewer extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: SelectableText(
           text,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontSize: 11.5,
-            height: 1.5,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                height: 1.5,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
         ),
       ),
     );

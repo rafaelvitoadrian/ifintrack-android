@@ -19,6 +19,12 @@ class ReleaseConfigTest(unittest.TestCase):
         self.assertEqual(release.property_value(' x:y=\\z\n'), '\\ x\\:y\\=\\\\z\\n')
         self.assertEqual(release.property_value('é'), '\\u00e9')
 
+    def test_github_version_code_uses_workflow_run_number(self):
+        github = {'GITHUB_ACTIONS': 'true', 'GITHUB_RUN_NUMBER': '42',
+                  'CI_PIPELINE_IID': '17', 'ANDROID_VERSION_CODE_BASE': ''}
+        self.assertEqual(release.version_code(github), 5042)
+        self.assertEqual(release.version_code(dict(github, ANDROID_VERSION_CODE_BASE='9000')), 9042)
+
     def test_shared_version_code_for_universal_apk_and_bundle(self):
         self.assertEqual(release.version_code({'CI_PIPELINE_IID': '42'}), 5042)
         with self.assertRaises(ValueError): release.version_code({'CI_PIPELINE_IID': '-5000'})

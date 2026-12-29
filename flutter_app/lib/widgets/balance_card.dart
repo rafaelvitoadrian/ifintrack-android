@@ -5,8 +5,6 @@ import 'common.dart';
 
 class BalanceCard extends StatelessWidget {
   final Map<String, dynamic> account;
-  final bool hidden;
-  final VoidCallback onToggle;
   final VoidCallback onPick;
   final VoidCallback? onCreate;
   final VoidCallback? onAccounts;
@@ -14,8 +12,6 @@ class BalanceCard extends StatelessWidget {
   const BalanceCard(
       {super.key,
       required this.account,
-      required this.hidden,
-      required this.onToggle,
       required this.onPick,
       this.onCreate,
       this.onAccounts,
@@ -24,6 +20,7 @@ class BalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = isDarkMode(context);
+    final hidden = BalancePrivacy.hidden(context);
     return HeroCard(
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -31,20 +28,10 @@ class BalanceCard extends StatelessWidget {
         Expanded(
             child: Text('Saldo kantong aktif',
                 style: TextStyle(
-                    color: dark ? AppColors.gold : const Color(0xFFBBDECF),
+                    color: dark ? AppColors.gold : AppColors.heroMuted,
                     fontSize: 12,
                     fontWeight: FontWeight.w600))),
-        IconButton(
-            tooltip: hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo',
-            onPressed: onToggle,
-            style: IconButton.styleFrom(
-                foregroundColor: dark ? AppColors.amber : Colors.white,
-                backgroundColor: Colors.white.withValues(alpha: .07)),
-            icon: Icon(
-                hidden
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                size: 20)),
+        const BalanceToggle(),
       ]),
       const SizedBox(height: 4),
       Semantics(
@@ -133,11 +120,11 @@ class _BalanceAction extends StatelessWidget {
             foregroundColor:
                 highlighted && dark ? AppColors.navy : Colors.white,
             backgroundColor: highlighted
-                ? (dark ? AppColors.amber : const Color(0xFF186A54))
+                ? (dark ? AppColors.amber : AppColors.green700)
                 : Colors.white.withValues(alpha: .08),
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10))),
+                borderRadius: BorderRadius.circular(AppRadius.md))),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 23),
           const SizedBox(height: 6),

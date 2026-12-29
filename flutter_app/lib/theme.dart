@@ -8,6 +8,7 @@ class AppColors {
   static const green900 = Color(0xFF144336);
   static const green700 = Color(0xFF186A54);
   static const green300 = Color(0xFFA5F2D6);
+  static const heroMuted = Color(0xFFBBDECF);
   static const gold = Color(0xFFE5A93C);
   static const cream = Color(0xFFF8F7F2);
   static const amber = Color(0xFFF59E0B);
@@ -146,7 +147,7 @@ ThemeData _build(Brightness brightness) {
         centerTitle: false,
         titleTextStyle: type(20, FontWeight.w700),
         iconTheme: IconThemeData(color: text, size: 22)),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
         color: card,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -222,7 +223,7 @@ ThemeData _build(Brightness brightness) {
         contentTextStyle: type(14, FontWeight.w400, color: Colors.white),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md))),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
         backgroundColor: card,
         surfaceTintColor: Colors.transparent,
         elevation: 4,

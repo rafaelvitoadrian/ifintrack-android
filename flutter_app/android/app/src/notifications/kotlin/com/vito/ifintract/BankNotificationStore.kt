@@ -9,7 +9,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -25,17 +24,23 @@ class BankNotificationStore(private val context: Context) {
     private val terminal = setOf("saved", "ignored")
     private fun exists() = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
 
-    private fun key(): SecretKey {
-        if (softwareKey.baseFile.exists() || File(softwareKey.baseFile.path + ".bak").exists()) {
+    private fun readKey(version: Byte): SecretKey {
+        if (version == 1.toByte() && hasLegacyKey()) {
             val bytes = softwareKey.readFully()
             check(bytes.size == 32) { "Kunci antrean tidak valid. Data lama dipertahankan." }
             return SecretKeySpec(bytes, "AES")
         }
+        return keystoreKey(create = false)
+    }
+
+    private fun hasLegacyKey() = softwareKey.baseFile.exists() || File(softwareKey.baseFile.path + ".bak").exists()
+
+    private fun keystoreKey(create: Boolean): SecretKey {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) { "Fitur ini memerlukan Android 6 atau lebih baru." }
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         // Never create a replacement key for an existing journal: recovery must not erase pending work.
-        check(!exists()) { "Kunci antrean tidak tersedia. Data lama dipertahankan." }
+        check(create) { "Kunci antrean tidak tersedia. Data lama dipertahankan." }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -43,27 +48,13 @@ class BankNotificationStore(private val context: Context) {
         }.generateKey()
     }
 
-    private fun newSoftwareKey(): SecretKey {
-        // A few Android emulators have a permanently broken Keystore. Only a NEW
-        // journal may use a private software key; never replace a lost existing key.
-        check(!exists()) { "Kunci antrean tidak tersedia. Data lama dipertahankan." }
-        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        var output: java.io.FileOutputStream? = null
-        try {
-            output = softwareKey.startWrite(); output.write(bytes); softwareKey.finishWrite(output)
-            softwareKey.baseFile.setReadable(false, false); softwareKey.baseFile.setWritable(false, false)
-            softwareKey.baseFile.setReadable(true, true); softwareKey.baseFile.setWritable(true, true)
-        } catch (error: Exception) { if (output != null) softwareKey.failWrite(output); throw error }
-        return SecretKeySpec(bytes, "AES")
-    }
-
     private fun read(): JSONObject {
         if (!exists()) return JSONObject().put("enabled", false).put("owner", "")
             .put("entries", JSONArray()).put("seen", JSONArray())
         val bytes = file.readFully()
-        check(bytes.size in 30..4_000_000 && bytes[0] == 1.toByte()) { "Antrean tidak dapat dibaca; data tetap disimpan." }
+        check(bytes.size in 30..4_000_000 && bytes[0].toInt() in 1..2) { "Antrean tidak dapat dibaca; data tetap disimpan." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
+        cipher.init(Cipher.DECRYPT_MODE, readKey(bytes[0]), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
         return JSONObject(String(cipher.doFinal(bytes.copyOfRange(13, bytes.size)), Charsets.UTF_8))
     }
 
@@ -72,30 +63,23 @@ class BankNotificationStore(private val context: Context) {
         fun seal(secret: SecretKey): ByteArray {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, secret)
-            return byteArrayOf(1) + cipher.iv + cipher.doFinal(plain)
+            return byteArrayOf(2) + cipher.iv + cipher.doFinal(plain)
         }
         fun verify(bytes: ByteArray, secret: SecretKey) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
             check(cipher.doFinal(bytes.copyOfRange(13, bytes.size)).contentEquals(plain))
         }
-        var encrypted: ByteArray
-        try {
-            val secret = key()
-            encrypted = seal(secret)
-            // Some emulators accept encryption but fail decryption. Verify both
-            // operations before the FIRST durable journal is committed.
-            if (!exists()) verify(encrypted, secret)
-        }
-        catch (error: Exception) {
-            if (exists() || softwareKey.baseFile.exists()) throw error
-            val secret = newSoftwareKey()
-            encrypted = seal(secret)
-            verify(encrypted, secret)
-        }
+        // Callers read the existing journal before changing it. Verify the new
+        // ciphertext before committing it and retiring any legacy software key.
+        val migrating = hasLegacyKey()
+        val secret = keystoreKey(create = !exists() || migrating)
+        val encrypted = seal(secret)
+        if (!exists() || migrating) verify(encrypted, secret)
         var output: java.io.FileOutputStream? = null
         try { output = file.startWrite(); output.write(encrypted); file.finishWrite(output) }
         catch (error: Exception) { if (output != null) file.failWrite(output); throw error }
+        if (migrating && file.readFully().contentEquals(encrypted)) softwareKey.delete()
     }
 
     @Synchronized fun stateSummary(owner: String): Map<String, Any?> {

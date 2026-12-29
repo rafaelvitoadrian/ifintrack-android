@@ -16,7 +16,6 @@ if (keystorePropsFile.exists()) {
 }
 
 def qaBuild = providers.environmentVariable("IFINTRACK_QA").getOrElse("0") == "1"
-def localCleartext = providers.environmentVariable("IFINTRACK_ALLOW_CLEARTEXT").getOrElse("0") == "1"
 def releaseRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
 if (releaseRequested && (!keystorePropsFile.exists() ||
         ["storeFile", "storePassword", "keyAlias", "keyPassword"].any { !keystoreProps[it] })) {
@@ -40,8 +39,6 @@ android {
     defaultConfig {
         testInstrumentationRunner "com.vito.ifintract.BankQueueInstrumentation"
         applicationId = qaBuild ? "com.vito.ifintract.qa" : "com.vito.ifintract"
-        manifestPlaceholders["appLabel"] = qaBuild ? "iFintract QA" : "iFintract"
-        manifestPlaceholders["allowCleartext"] = localCleartext ? "true" : "false"
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -53,11 +50,9 @@ android {
         basic {
             dimension "bankCapture"
             applicationIdSuffix ".basic"
-            manifestPlaceholders["appLabel"] = qaBuild ? "iFintract QA" : "iFintract"
         }
         notifications {
             dimension "bankCapture"
-            manifestPlaceholders["appLabel"] = qaBuild ? "iFintract Notifikasi QA" : "iFintract Notifikasi"
         }
     }
 
@@ -76,7 +71,6 @@ android {
 
     buildTypes {
         debug {
-            manifestPlaceholders["allowCleartext"] = "true"
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }

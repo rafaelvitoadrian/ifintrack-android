@@ -1,4 +1,6 @@
-# iFintract v1.5.0: mulai di Windows
+# iFintract Android 1.5.1 RC 1
+
+Baca [audit per layar](../docs/UI_AUDIT_1.5.1.md) untuk bukti pengujian, perbedaan kedua varian dan prasyarat distribusi. Versi sumber `1.5.1+14` masih memerlukan pengecekan nomor build terhadap riwayat distribusi.
 
 Redesain 2 Desember 2026 mengikuti `stitch_ifintrack_redesain.zip`: tipografi Plus Jakarta Sans lokal, tema krem/hijau dan navy/amber, beranda dengan aksi cepat, kartu kantong serta ringkasan transaksi/laporan baru. Keputusan desain dan bukti pengujian ada di [catatan redesain Stitch](../docs/STITCH_REDESIGN.md).
 
@@ -6,16 +8,16 @@ Pembaruan tampilan menyembunyikan seluruh ID teknis pada detail, dialog, Tebby d
 
 Chatbot mengikuti Tebby dari proyek web dan memakai agent-service Cloudflare langsung. Lihat [kontrak, fitur, migrasi dan verifikasi](../docs/CHATBOT_AGENT_SERVICE.md). APK release tidak mengizinkan cleartext HTTP.
 
-Pengaturan teknis hanya menyediakan origin agent-service bagi akun berizin API Logging. Model dan key diatur pada deployment agent-service proyek web. Riwayat percakapan tersimpan di server dan memiliki menu ubah nama/hapus.
+Di Pengaturan, hanya akun berizin API Logging yang dapat mengubah alamat server dan layanan Tebby atau mengakses [diagnostik](../docs/DIAGNOSTICS_PRIVACY.md). Model dan key diatur pada deployment agent-service proyek web. Riwayat percakapan tersimpan di server dan memiliki menu ubah nama/hapus.
 
-Source aktif aplikasi ada di folder Flutter ini. SDK lokal: `../.local-sdk/flutter`, Android SDK Windows sesuai `android/local.properties`. Jalankan `../scripts/configure-windows.ps1` dari folder ini atau `./scripts/configure-windows.ps1` dari root proyek.
+Source aktif aplikasi ada di folder Flutter ini. Khusus Windows, SDK lokal memakai `../.local-sdk/flutter`, Android SDK Windows sesuai `android/local.properties`. Jalankan `../scripts/configure-windows.ps1` dari folder ini atau `./scripts/configure-windows.ps1` dari root proyek.
 
 Panduan utama: [source code](../docs/SOURCE_CODE.md), [environment dan SDK Windows](../docs/ENVIRONMENT_WINDOWS.md), [audit UI](../docs/UI_PERFORMANCE_AUDIT.md), [diagnostik berdasarkan izin](../docs/DIAGNOSTICS_PRIVACY.md), [privasi chatbot](../docs/CHAT_PRIVACY.md), [Google Play](../docs/GOOGLE_PLAY.md), [draft listing](../docs/STORE_LISTING_DRAFT.md).
 
 Release menggunakan backend HTTPS dan `AGENT_HOST=https://akunkeuangan-finance-agent.bloksbgt.workers.dev`. Agent-service harus mengizinkan backend yang digunakan. Gateway lokal port3001 tidak diperlukan. Petunjuk gateway versi lama di bawah merupakan riwayat pengembangan.
 # iFintract — Android / Flutter
 
-Versi 1.3.2 memiliki dua flavor yang dapat dipasang bersamaan:
+Aplikasi memiliki dua flavor yang dapat dipasang bersamaan:
 
 | Flavor | Package release | Nama launcher | Notifikasi bank |
 | --- | --- | --- | --- |
@@ -56,11 +58,12 @@ Flutter 3.29.3, Android SDK, NDK 27.0.12077973, dan JDK 17+.
 flutter pub get
 flutter analyze
 flutter test
+flutter test --flavor basic test/basic_variant_test.dart
 flutter build apk --release --flavor basic --split-per-abi
 flutter build apk --release --flavor notifications --split-per-abi
 ```
 
-APK berada di `build/app/outputs/flutter-apk/`. Pilih `arm64-v8a` untuk kebanyakan hape modern, `armeabi-v7a` untuk Android 32-bit, dan `x86_64` untuk BlueStacks x64. Salinan hasil build sesi ini disediakan di `../dist/`.
+APK berada di `build/app/outputs/flutter-apk/`. Pilih `arm64-v8a` untuk kebanyakan hape modern, `armeabi-v7a` untuk Android 32-bit, dan `x86_64` untuk BlueStacks x64. Build release memerlukan konfigurasi privat `android/keystore.properties`.
 
 Host bawaan: `https://dev-ifintrack.rafaelvito.online`. Host dapat diganti pada login/pengaturan yang diizinkan, atau saat build. Token dihapus ketika origin backend berubah. Instalasi yang masih memakai default HTTPS lama bermigrasi ke default baru dan perlu login ulang; host kustom dipertahankan.
 
@@ -80,7 +83,7 @@ IFINTRACK_TEST_HOST=http://alamat-server:9090 IFINTRACK_TEST_USER=nama IFINTRACK
 - Request baca bersamaan digabung; cache transaksi/kategori dibatasi enam kantong dan TTL 60 detik. Invalidasi menolak hasil lama yang tiba terlambat.
 - Refresh mempertahankan pilihan kantong; cache dan snapshot dibatasi per host/identitas/sesi.
 - Penyimpanan dibaca sekali dan penulisan diserialkan agar snapshot tidak saling menimpa.
-- Plus Jakarta Sans lokal mengikuti referensi redesain; berkas Poppins lama tetap tersedia untuk pengujian kompatibilitas. Logo dan latar kartu saldo adalah vektor tanpa gambar dekoratif jaringan. Release menghapus resource/ikon yang tidak dipakai.
+- Aplikasi dan tes menggunakan Plus Jakarta Sans lokal. Poppins lama tetap ada di repositori dan tidak dikemas. Logo dan latar kartu saldo adalah vektor tanpa gambar dekoratif jaringan. Release menghapus resource/ikon yang tidak dipakai.
 - Layout mempertimbangkan safe area, lebar kecil, landscape, nama panjang, nominal besar, dan teks aksesibilitas. Background saldo mengikuti seluruh ukuran kartu.
 - Log membatasi payload, menyamarkan credential, dan hanya menyimpan body saat debug aktif. Sesi kedaluwarsa/401 kembali ke login.
 
@@ -141,5 +144,5 @@ Varian QA menggunakan package terpisah sehingga dapat diuji saat kunci APK lama 
 IFINTRACK_QA=1 flutter build apk --release --flavor notifications --split-per-abi
 ```
 
-Preview fixture dapat diregenerasi dengan `flutter test --dart-define=CAPTURE_PREVIEW=true`; hasilnya ada di `build/qa/`. Catatan hasil sesi dan batas uji tersedia di `../dist/qa/QA_REPORT.md`.
+Preview fixture dapat diregenerasi dengan `flutter test --dart-define=CAPTURE_PREVIEW=true`; hasilnya ada di `build/qa/`. Beri label DATA UJI saat membagikan pratinjau.
 

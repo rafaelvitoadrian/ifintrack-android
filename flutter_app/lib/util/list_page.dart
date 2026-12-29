@@ -97,9 +97,14 @@ class PagedList extends ChangeNotifier {
     _notify();
   }
 
-  /// Untuk ketikan: satu permintaan setelah pengguna berhenti mengetik.
-  void reloadSoon() {
+  /// Satu permintaan setelah pengguna berhenti mengetik; pencarian yang
+  /// dihapus langsung menampilkan semua data lagi.
+  void searchChanged(String query) {
     _debounce?.cancel();
+    if (query.trim().isEmpty) {
+      reload();
+      return;
+    }
     _debounce = Timer(const Duration(milliseconds: 300), reload);
   }
 

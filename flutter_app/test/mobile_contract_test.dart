@@ -53,10 +53,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     PathProviderPlatform.instance = _NoTestFiles();
-    final loader = FontLoader('Poppins')
-      ..addFont(rootBundle.load('assets/fonts/Poppins-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/Poppins-SemiBold.ttf'));
-    await loader.load();
     await (FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
@@ -184,6 +180,10 @@ void main() {
     try {
       await expectLater(post('/api/v1/category', const RequestOpts(json: {})),
           throwsA(isA<ApiError>()));
+      for (final host in ['http://server.test', 'https://another.test']) {
+        await expectLater(get('/read', RequestOpts(host: host)),
+            throwsA(isA<ApiError>()));
+      }
       expect(calls, 0);
       expect((await get('/read')).data, {'name': 'Kopi ☕ • café'});
       expect(
@@ -267,7 +267,7 @@ void main() {
       });
       if (size.width == 320) {
         await tester.runAsync(() async {
-          await SessionStore.instance.setHost('http://127.0.0.1:9090');
+          await SessionStore.instance.setHost('https://127.0.0.1:9090');
           await SessionStore.instance.setSession('test-token', 'test');
           await AccessStore.instance.load();
         });
@@ -314,10 +314,26 @@ void main() {
               greaterThanOrEqualTo(size.width > 720 ? 688 : size.width - 32));
           for (var tab = 1; tab < 5; tab++) {
             debugPrint('QA tab=$tab');
-            await tester.tap(find.byType(NavigationDestination).at(tab));
+            await tester.tap(size.width >= 840
+                ? find
+                    .descendant(
+                      of: find.byType(NavigationRail),
+                      matching: find.byType(Icon),
+                    )
+                    .at(tab)
+                : find.byType(NavigationDestination).at(tab));
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull,
                 reason: 'tab $tab, scale $scale, dark $dark');
+            if (tab == 1) {
+              if (find.text('Seimbang').evaluate().isEmpty) {
+                await tester.scrollUntilVisible(find.text('Seimbang'), 240,
+                    scrollable: find.byType(Scrollable).first, maxScrolls: 12);
+                await tester.pumpAndSettle();
+              }
+              expect(find.text('Seimbang'), findsOneWidget);
+              expect(find.text('Surplus'), findsNothing);
+            }
             if (const bool.fromEnvironment('CAPTURE_PREVIEW') &&
                 size.width == 360 &&
                 scale == 1.0 &&
@@ -337,7 +353,7 @@ void main() {
             }
           }
           if (size.width == 320 && scale == 2.0) {
-            for (final label in ['Kategori', 'Manajemen User', 'Pengaturan']) {
+            for (final label in ['Kategori', 'Pengguna', 'Pengaturan']) {
               debugPrint('QA opening menu $label');
               await tester.ensureVisible(find.text(label).first);
               await tester.pumpAndSettle();
@@ -358,7 +374,14 @@ void main() {
           expect(find.textContaining('Audit'), findsNothing);
           expect(find.text('Integrasi'), findsNothing);
           final before = Map<String, int>.from(calls);
-          await tester.tap(find.byType(NavigationDestination).first);
+          await tester.tap(size.width >= 840
+              ? find
+                  .descendant(
+                    of: find.byType(NavigationRail),
+                    matching: find.byType(Icon),
+                  )
+                  .first
+              : find.byType(NavigationDestination).first);
           await tester.pumpAndSettle();
           expect(calls, before,
               reason: 'Returning to a visited tab must reuse its state');

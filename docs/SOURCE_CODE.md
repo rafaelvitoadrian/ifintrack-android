@@ -10,7 +10,7 @@ Pembaruan v1.5.0: chatbot aktif menggunakan `service/ai_chat_service.dart` (SSE 
 | `flutter_app/lib/config.dart` | Origin backend dan agent-service, timeout dan path API; environment build menggunakan Dart define |
 | `flutter_app/lib/screens/` | Halaman login, beranda, kantong, transaksi, kategori, laporan, user, pengaturan, AI dan inbox bank |
 | `flutter_app/lib/widgets/` | Primitive UI, brand vector, kartu, picker, chart, kategori, disclosure aktivitas AI dan review bank |
-| `flutter_app/lib/theme.dart` | Token warna, Poppins lokal, typography, radius dan tema terang/gelap |
+| `flutter_app/lib/theme.dart` | Token warna, Plus Jakarta Sans lokal, tipografi, radius dan tema terang/gelap |
 | `flutter_app/lib/service/` | HTTP/auth, sesi, izin, penyimpanan, chatbot, antrian notifikasi dan validasi payload |
 | `flutter_app/lib/store/app_store.dart` | Data rekening aktif, cache per rekening, deduplikasi request dan invalidasi |
 | `flutter_app/lib/util/` | Normalisasi kolom/data, formatting, filter, perhitungan laporan dan pemetaan izin |

@@ -1,7 +1,10 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../service/report_source.dart';
 import '../store/app_store.dart';
+import '../service/diagnostics.dart' show visibleTransactionNote;
 import '../theme.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/format.dart';
@@ -113,7 +116,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         children: [
                       const Text('Arus kas bersih',
                           style: TextStyle(
-                              color: Color(0xFFBBDECF), fontSize: 12)),
+                              color: AppColors.heroMuted, fontSize: 12)),
                       const SizedBox(height: 8),
                       Text(fmtMoney(m.net, wrap: true),
                           style: const TextStyle(
@@ -134,11 +137,12 @@ class _ReportScreenState extends State<ReportScreen> {
                                   children: [
                                     Row(children: [
                                       Icon(
-                                          type == 1
-                                              ? Icons.south_west_rounded
-                                              : Icons.north_east_rounded,
-                                          size: 16,
-                                          color: const Color(0xFFBBDECF)),
+                                        type == 1
+                                            ? Icons.south_west_rounded
+                                            : Icons.north_east_rounded,
+                                        size: 16,
+                                        color: AppColors.heroMuted,
+                                      ),
                                       const SizedBox(width: 6),
                                       Flexible(
                                           child: Text(
@@ -159,7 +163,7 @@ class _ReportScreenState extends State<ReportScreen> {
                       const SizedBox(height: 14),
                       Text('${m.count} transaksi dalam periode ini',
                           style: const TextStyle(
-                              color: Color(0xFFBBDECF), fontSize: 12)),
+                              color: AppColors.heroMuted, fontSize: 12)),
                     ])),
                 const SizedBox(height: 20),
                 _DataNotes(summary: m),
@@ -479,7 +483,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   _Metric(
                       label: 'Rata-rata per hari',
                       value: fmtMoney(summary.dailyAverage(widget.direction)),
-                      color: color),
+                      color: color)
                 ]),
                 const SizedBox(height: 16),
                 Panel(
@@ -495,7 +499,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           Text(_range.period == ReportPeriod.month &&
                                   average > 0
                               ? '${((total - average) / average * 100).abs().toStringAsFixed(1)}% ${total >= average ? 'di atas' : 'di bawah'} rata-rata bulanan sebelumnya'
-                              : 'Pembanding ini berupa rata-rata bulanan; total mengikuti periode yang dipilih.'),
+                              : 'Pembanding ini berupa rata-rata bulanan; total mengikuti periode yang dipilih.')
                         ])),
                 _DataNotes(summary: summary),
                 Wrap(spacing: 8, children: [
@@ -506,7 +510,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   ChoiceChip(
                       label: const Text('Tren'),
                       selected: _trend,
-                      onSelected: (_) => setState(() => _trend = true)),
+                      onSelected: (_) => setState(() => _trend = true))
                 ]),
                 const SizedBox(height: 16),
                 if (_trend)
@@ -523,26 +527,25 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   const SizedBox(height: 12),
                   for (final entry in summary.categories.take(_shown).indexed)
                     _ReportCategoryTile(
-                      category: entry.$2,
-                      total: total,
-                      direction: widget.direction,
-                      color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6,
-                          context: context),
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => ReportDetailScreen(
-                                  source: widget.source,
-                                  initialRange: _range,
-                                  direction: widget.direction,
-                                  accountName: widget.accountName,
-                                  categoryKey: entry.$2.key,
-                                  categoryName: entry.$2.name))),
-                    ),
+                        category: entry.$2,
+                        total: total,
+                        direction: widget.direction,
+                        color: reportCategoryColor(entry.$1 < 6 ? entry.$1 : 6,
+                            context: context),
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => ReportDetailScreen(
+                                    source: widget.source,
+                                    initialRange: _range,
+                                    direction: widget.direction,
+                                    accountName: widget.accountName,
+                                    categoryKey: entry.$2.key,
+                                    categoryName: entry.$2.name)))),
                   if (summary.categories.length > _shown)
                     OutlinedButton(
                         onPressed: () => setState(() => _shown += 30),
-                        child: const Text('Tampilkan 30 kategori lagi')),
+                        child: const Text('Tampilkan 30 kategori lagi'))
                 ] else ...[
                   Text('${summary.count} transaksi',
                       style: Theme.of(context).textTheme.titleMedium),
@@ -550,34 +553,33 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                   Text('Terbaru lebih dulu',
                       style: Theme.of(context).textTheme.bodySmall),
                   PagedRows(
-                    list: _rows,
-                    loadingText: 'Memuat transaksi…',
-                    noun: 'transaksi',
-                    empty: const SizedBox.shrink(),
-                    builder: (i) {
-                      final row = _rows.rows[i];
-                      return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (i == 0 ||
-                                _rowDay(row) != _rowDay(_rows.rows[i - 1]))
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 20, bottom: 10),
-                                child: Text(_rowDay(row),
-                                    style:
-                                        Theme.of(context).textTheme.titleSmall),
-                              ),
-                            _ReportTransactionCard(row: row, color: color),
-                          ]);
-                    },
-                  ),
+                      list: _rows,
+                      loadingText: 'Memuat transaksi…',
+                      noun: 'transaksi',
+                      empty: const SizedBox.shrink(),
+                      builder: (i) {
+                        final row = _rows.rows[i];
+                        return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (i == 0 ||
+                                  _rowDay(row) != _rowDay(_rows.rows[i - 1]))
+                                Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 20, bottom: 10),
+                                    child: Text(_rowDay(row),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall)),
+                              _ReportTransactionCard(row: row, color: color)
+                            ]);
+                      })
                 ],
                 if (summary.count == 0)
                   const EmptyState(
                       icon: Icons.receipt_long_outlined,
-                      text: 'Belum ada transaksi pada periode ini.'),
-              ],
+                      text: 'Belum ada transaksi pada periode ini.')
+              ]
             ]))));
   }
 }
@@ -654,31 +656,29 @@ class _ReportTransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final name = '${row['name'] ?? 'Transaksi'}';
-    final description = '${row['description'] ?? ''}'.trim();
+    final description = visibleTransactionNote(row['description']).trim();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(name, style: text.titleMedium?.copyWith(height: 1.45)),
-            const SizedBox(height: 8),
-            Text(fmtMoney(toNum(row['nominal'])),
-                style: text.titleLarge?.copyWith(
-                    color: color,
-                    height: 1.4,
-                    fontFeatures: const [FontFeature.tabularFigures()])),
-            if (description.isNotEmpty && description != name) ...[
-              const SizedBox(height: 8),
-              Text(description,
-                  style: text.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            ],
-          ],
-        ),
-      ),
-    );
+        padding: const EdgeInsets.only(bottom: 10),
+        child: AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(name, style: text.titleMedium?.copyWith(height: 1.45)),
+                  const SizedBox(height: 8),
+                  Text(fmtMoney(toNum(row['nominal'])),
+                      style: text.titleLarge?.copyWith(
+                          color: color,
+                          height: 1.4,
+                          fontFeatures: const [FontFeature.tabularFigures()])),
+                  if (description.isNotEmpty && description != name) ...[
+                    const SizedBox(height: 8),
+                    Text(description,
+                        style: text.bodyMedium?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant))
+                  ]
+                ])));
   }
 }
 

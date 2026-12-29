@@ -55,18 +55,9 @@ class Cfg {
 
 /// notes.dart (web) - Catatan penting per endpoint, teks dipertahankan.
 const Map<String, String> kNotes = {
-  'akunList500': 'GET /api/v1/akunkeuangan membalas HTTP 500 untuk user ini. Gejala terverifikasi: '
-      'endpoint lain normal, dan setiap akun masih bisa diambil satu per satu lewat '
-      'GET /api/v1/akunkeuangan/{id}. Penyebabnya named query FIND_ALL_BY_EMAIL '
-      '(AkunKeuanganPO) yang memfilter berdasarkan email pemilik - hanya user dengan '
-      'jumlah akun banyak yang terpengaruh. Bukan masalah UI/proxy/token.',
-  'akunRequiredFields':
-      'accountType wajib diisi: account number dibentuk sebagai AKN01 + 6 char random '
-          '+ accountType (3 digit, zero padded) + 2 digit check digit mod 97.',
-  'lifecycleOnWrite':
-      'Semua request tulis WAJIB menyertakan lifecycleEntity. mergeWithPersistentOrNew() '
-          'hanya membaca lifecycleEntity.identEntity; kalau kosong, update berakhir HTTP 500. '
-          'lifecycleEntity.activationType juga wajib (1/2/4/5).',
+  'akunList500': 'Daftar kantong gagal dimuat. Coba lagi nanti.',
+  'akunRequiredFields': 'Pilih jenis kantong sebelum menyimpan.',
+  'lifecycleOnWrite': 'Status data belum lengkap. Muat ulang lalu coba lagi.',
   'akunCreateNote':
       'Nomor rekening dibuat server dari accountType. Saldo dipaksa 0 dan pemilik diambil '
           'dari user yang sedang login, jadi keduanya tidak bisa diisi. Butuh ~60 detik.',
@@ -78,24 +69,15 @@ const Map<String, String> kNotes = {
           'harus di sisi backend.',
   'akunUpdateNote':
       'Nomor rekening dan saldo dipertahankan saat informasi kantong diperbarui.',
-  'userCreateNote':
-      'Email WAJIB diisi karena login mencari user berdasarkan kolom itu. Password '
-          'dikirim plaintext lalu di-hash SHA-1 + salt oleh server. Butuh ~45 detik.',
   'userUpdateBreaksPassword':
-      'PENTING - PUT /api/v2/user selalu merusak password user: kolom PWD ditulis ulang '
-          'dengan sha1("") bila password dikosongkan, atau sha1(sha1(password)) bila diisi. '
-          'Setelah itu user tidak bisa login dengan password lamanya. Gunakan form edit '
-          'hanya bila memang perlu.',
+      'Perubahan ini dapat membuat pengguna gagal masuk dengan kata sandi lama. Pastikan akses dapat dipulihkan sebelum menyimpan.',
   'userDeleteNote':
-      'Hanya revisi berstatus Ready dengan revisionEffectiveFrom kosong yang bisa '
-          'dihapus. Master selalu gagal HTTP 500 - hapus manual di database.',
+      'Hanya revisi yang siap dan belum memiliki tanggal berlaku yang dapat dihapus.',
   'categoryImmutables':
       'Tanggal pembuatan kategori tetap mengikuti pencatatan awal.',
   'transaksiImmutables':
       'Tanggal pencatatan dan referensi transaksi tetap mengikuti data awal.',
-  'identityIsEmail':
-      'Kedua endpoint login mencari user berdasarkan kolom EMAIL. Kolom identitas '
-          'diisi dengan email yang terdaftar.',
+  'identityIsEmail': 'Gunakan email terdaftar untuk masuk.',
   'integrationReplay':
       'GET /api/v1/integration MENGIRIM ULANG seluruh transaksi yang belum diproses ke '
           'settlement engine. Efek samping bisa banyak. Tanpa token dijawab 403 karena '
@@ -103,9 +85,6 @@ const Map<String, String> kNotes = {
   'loginV2Caveat':
       'POST /api/v1/user/loginv2 sering membalas HTTP 500 pada sebagian deployment '
           '(jalur SessionKernel). Kalau muncul 500, pakai /api/v1/user/login.',
-  'userAdminWarning':
-      'Backend tidak membedakan role admin vs user biasa pada /api/v2/user/**. '
-          'Halaman ini sebaiknya hanya dipakai user/admin yang memang berhak.',
   'fileUploadAuth':
       'Selain JWT, endpoint upload mensyaratkan header "roles" (nilai dari '
           'filetransfer.roles) dan header "filter" berformat PARTICIPANT:<nama>.',
@@ -116,24 +95,12 @@ const Map<String, String> kNotes = {
           'dan log dibersihkan otomatis saat aplikasi ditutup.',
 };
 
-const List<String> kActivationLabels = [
-  '1 - Active',
-  '2 - Deactivated',
-  '4 - Suspended',
-  '5 - InActive'
-];
-int activationValue(String label) => int.tryParse(label.split(' ').first) ?? 1;
-String activationLabel(Object? v) {
-  switch (num.tryParse('$v')) {
-    case 1:
-      return '1 - Active';
-    case 2:
-      return '2 - Deactivated';
-    case 4:
-      return '4 - Suspended';
-    case 5:
-      return '5 - InActive';
-    default:
-      return '$v';
-  }
-}
+const kActivationLabels = {
+  1: 'Aktif',
+  2: 'Dinonaktifkan',
+  4: 'Ditangguhkan',
+  5: 'Tidak aktif',
+};
+
+String activationLabel(Object? value) =>
+    kActivationLabels[num.tryParse('$value')] ?? 'Status belum diketahui';

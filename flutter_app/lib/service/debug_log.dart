@@ -28,7 +28,8 @@ class DebugLog extends ChangeNotifier {
     if (_started) return;
     _started = true;
     void clearWhenUnauthorized() {
-      if (!diagnosticsAllowed && _entries.isNotEmpty) clear();
+      if ((!diagnosticsAllowed || !SessionStore.instance.debugMode) &&
+          _entries.isNotEmpty) clear();
     }
 
     AccessStore.instance.addListener(clearWhenUnauthorized);

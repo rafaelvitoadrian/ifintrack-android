@@ -37,7 +37,7 @@ class SessionStore extends ChangeNotifier {
   int _loginAt = 0;
   String _aiHost = Cfg.defaultAiHost;
   bool _debugMode = false;
-  bool _showRawJson = true;
+  bool _showRawJson = false;
   String _themeMode = 'light'; // light | dark | system
   bool _loaded = false;
 
@@ -66,6 +66,30 @@ class SessionStore extends ChangeNotifier {
     return host.replaceAll(RegExp(r'/+$'), '');
   }
 
+  /// Validate the raw authority before Uri normalizes paths and escapes.
+  static String? httpsOrigin(String input) {
+    final raw = input.trim();
+    if (!RegExp(r'^https://(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d+)?/?$',
+            caseSensitive: false)
+        .hasMatch(raw)) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.port < 1 || uri.port > 65535) return null;
+    if (!uri.host.contains(':') &&
+        uri.host.split('.').any((part) =>
+            part.isEmpty ||
+            part.length > 63 ||
+            part.startsWith('-') ||
+            part.endsWith('-'))) {
+      return null;
+    }
+    return uri.origin;
+  }
+
+  void _stopDiagnostics() {
+    _debugMode = false;
+    _showRawJson = false;
+  }
+
   Future<void> load() async {
     if (_loaded) return;
     try {
@@ -76,14 +100,12 @@ class SessionStore extends ChangeNotifier {
       final host = all[_sessionKeys['host']!];
       final identity = all[_sessionKeys['identity']!];
       final aiHost = all['akun.agent.host'];
-      final debug = all[_sessionKeys['debug']!];
-      final rawJson = all[_sessionKeys['rawJson']!];
       final theme = all[_sessionKeys['theme']!];
       _token = token ?? '';
       _loginAt = int.tryParse(loginAt ?? '') ?? 0;
       final savedHost =
           normalizeHost((host ?? '').isEmpty ? Cfg.defaultHost : host!);
-      final migrateDefault =
+      final migrateDefault = httpsOrigin(savedHost) == null ||
           savedHost == 'https://api-fintrack.rafaelvito.online' &&
               savedHost != Cfg.defaultHost;
       _host = migrateDefault ? Cfg.defaultHost : savedHost;
@@ -111,8 +133,11 @@ class SessionStore extends ChangeNotifier {
       ]) {
         if (all.containsKey(key)) await _storage.delete(key);
       }
-      _debugMode = debug == '1';
-      _showRawJson = rawJson != '0';
+      // Logging and JSON are opt-in for this session only.
+      for (final key in ['debug', 'rawJson']) {
+        final stored = _sessionKeys[key]!;
+        if (all.containsKey(stored)) await _storage.delete(stored);
+      }
       _themeMode = (theme == 'dark' || theme == 'system') ? theme! : 'light';
     } catch (_) {
       // Secure storage tidak tersedia / key rusak -> jalan dengan nilai default
@@ -129,6 +154,7 @@ class SessionStore extends ChangeNotifier {
   Future<void> setHost(String raw) async {
     final nextHost = normalizeHost(raw);
     if (nextHost != _host) {
+      _stopDiagnostics();
       _token = '';
       _loginAt = 0;
       await _storage.delete('akun.session.token');
@@ -140,19 +166,10 @@ class SessionStore extends ChangeNotifier {
   }
 
   Future<void> setAiHost(String raw) async {
-    final uri = Uri.tryParse(raw.trim());
-    if (raw.trim().isNotEmpty &&
-        (uri == null ||
-            uri.scheme != 'https' ||
-            uri.host.isEmpty ||
-            uri.userInfo.isNotEmpty ||
-            uri.hasQuery ||
-            uri.hasFragment ||
-            (uri.path.isNotEmpty && uri.path != '/'))) {
-      throw ArgumentError(
-          'Isi origin HTTPS agent-service tanpa path atau key.');
-    }
-    _aiHost = raw.trim().isEmpty ? '' : normalizeHost(raw);
+    final origin = raw.trim().isEmpty ? '' : httpsOrigin(raw);
+    if (origin == null)
+      throw ArgumentError('Alamat layanan Tebby tidak valid.');
+    _aiHost = origin;
     await _write('akun.agent.host', _aiHost);
     notifyListeners();
   }
@@ -165,13 +182,12 @@ class SessionStore extends ChangeNotifier {
 
   Future<void> setDebugMode(bool value) async {
     _debugMode = value;
-    await _write(_sessionKeys['debug']!, value ? '1' : '0');
+    if (!value) _showRawJson = false;
     notifyListeners();
   }
 
   Future<void> setShowRawJson(bool value) async {
-    _showRawJson = value;
-    await _write(_sessionKeys['rawJson']!, value ? '1' : '0');
+    _showRawJson = _debugMode && value;
     notifyListeners();
   }
 
@@ -188,6 +204,7 @@ class SessionStore extends ChangeNotifier {
   }
 
   Future<void> setSession(String token, String identity, {int? loginAt}) async {
+    if (token != _token || identity != _identity) _stopDiagnostics();
     _token = token;
     _identity = identity.isNotEmpty ? identity : _identity;
     _loginAt = loginAt ?? DateTime.now().millisecondsSinceEpoch;
@@ -198,6 +215,7 @@ class SessionStore extends ChangeNotifier {
   }
 
   Future<void> clearSession() async {
+    _stopDiagnostics();
     _token = '';
     _loginAt = 0;
     notifyListeners();
@@ -231,18 +249,20 @@ class SessionStore extends ChangeNotifier {
       _token.isEmpty ? null : decodeJwt(_token);
 
   Future<void> clearAllUiData() async {
+    // Invalidate the saved session before deleting its associated server.
+    await _storage.delete('akun.session.token');
+    await _storage.delete('akun.session.loginAt');
     for (final k in _sessionKeys.values) {
       await _storage.delete(k);
     }
-    await _storage.delete('akun.agent.host');
-    await clearSession();
     _host = Cfg.defaultHost;
     _identity = '';
     _loginMode = 'v2';
     _aiHost = Cfg.defaultAiHost;
-    _debugMode = false;
-    _showRawJson = true;
     _themeMode = 'light';
+    _token = '';
+    _loginAt = 0;
+    _stopDiagnostics();
     notifyListeners();
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../service/access_store.dart';
 import '../service/api.dart';
 import '../store/app_store.dart';
@@ -31,7 +32,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ListPage? _recent;
   bool _loading = false, _opening = false;
   Object? _error;
-  bool _hideBalance = false;
   @override
   void initState() {
     super.initState();
@@ -113,148 +113,131 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final account = _gate.account!;
     final recent = _recent?.rows ?? [];
     final summary = _recent?.summary ?? const {};
+    final hidden = BalancePrivacy.hidden(context);
     final accounts = AppStore.instance.accounts;
     final canCreate = AccessStore.instance.can('transaksi', 'initiate') &&
         !_loading &&
         _error == null;
-    return Stack(children: [
-      RefreshIndicator(
-          onRefresh: () async {
-            AppStore.instance.refresh();
-            await _evaluate();
-          },
-          child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-              children: [
-                BalanceCard(
-                    account: account,
-                    hidden: _hideBalance,
-                    onToggle: () =>
-                        setState(() => _hideBalance = !_hideBalance),
-                    onPick: () async {
-                      if (await pickAccountAndActivate(context) && mounted)
-                        await _evaluate();
-                    },
-                    onCreate: canCreate ? _create : null,
-                    onAccounts: widget.onViewAccounts,
-                    onReport: widget.onViewReport),
-                const SizedBox(height: 20),
-                WithLoading(
-                    loading: _loading,
-                    error: _error,
-                    onRetry: () => _load(account),
-                    text: 'Memuat ringkasan transaksi…',
-                    child: Column(children: [
-                      if (_recent != null)
-                        AdaptiveTiles(minWidth: 136, children: [
-                          _MetricCard(
-                              label: 'Pemasukan',
-                              value: fmtMoney(summary['income'], wrap: true),
-                              icon: Icons.south_west_rounded,
-                              tone: 'income'),
-                          _MetricCard(
-                              label: 'Pengeluaran',
-                              value: fmtMoney(summary['expense'], wrap: true),
-                              icon: Icons.north_east_rounded,
-                              tone: 'expense'),
-                        ]),
-                      const SizedBox(height: 4),
-                      Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                              'Berdasarkan seluruh transaksi kantong aktif.',
-                              style: Theme.of(context).textTheme.bodySmall)),
-                    ])),
-                if (accounts.isNotEmpty && widget.onViewAccounts != null) ...[
-                  const SizedBox(height: 22),
-                  SectionHeader(
-                      title: 'Kantong saya',
-                      actionLabel: 'Semua (${AppStore.instance.accountsTotal})',
-                      onAction: widget.onViewAccounts),
-                  const SizedBox(height: 8),
-                  AdaptiveTiles(minWidth: 140, children: [
-                    for (final pocket in accounts.take(2))
-                      AppCard(
-                          onTap: () async {
-                            final id = toNum(pocket['id'])?.toInt();
-                            if (id != null) {
-                              AppStore.instance.setActiveAccount(id);
-                              await _evaluate();
-                            }
-                          },
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(Icons.account_balance_wallet_outlined,
-                                    color:
-                                        Theme.of(context).colorScheme.primary),
-                                const SizedBox(height: 12),
-                                Text('${pocket['name'] ?? 'Kantong'}',
-                                    style:
-                                        Theme.of(context).textTheme.titleSmall,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 4),
-                                Text('${pocket['accountNumber'] ?? ''}',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 14),
-                                Text('Saldo',
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall),
-                                Text(
-                                    _hideBalance
-                                        ? '••••••'
-                                        : fmtMoney(pocket['saldo'], wrap: true),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
-                              ])),
-                  ]),
-                ],
-                const SizedBox(height: 24),
+    return RefreshIndicator(
+        onRefresh: () async {
+          AppStore.instance.refresh();
+          await _evaluate();
+        },
+        child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            children: [
+              BalanceCard(
+                  account: account,
+                  onPick: () async {
+                    if (await pickAccountAndActivate(context) && mounted)
+                      await _evaluate();
+                  },
+                  onCreate: canCreate ? _create : null,
+                  onAccounts: widget.onViewAccounts,
+                  onReport: widget.onViewReport),
+              const SizedBox(height: 20),
+              WithLoading(
+                  loading: _loading,
+                  error: _error,
+                  onRetry: () => _load(account),
+                  text: 'Memuat ringkasan transaksi…',
+                  child: Column(children: [
+                    AdaptiveTiles(minWidth: 136, children: [
+                      _MetricCard(
+                          label: 'Pemasukan',
+                          value: fmtMoney(summary['income'], wrap: true),
+                          icon: Icons.south_west_rounded,
+                          tone: 'income'),
+                      _MetricCard(
+                          label: 'Pengeluaran',
+                          value: fmtMoney(summary['expense'], wrap: true),
+                          icon: Icons.north_east_rounded,
+                          tone: 'expense')
+                    ]),
+                    const SizedBox(height: 4),
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            'Berdasarkan seluruh transaksi kantong aktif.',
+                            style: Theme.of(context).textTheme.bodySmall))
+                  ])),
+              if (accounts.isNotEmpty && widget.onViewAccounts != null) ...[
+                const SizedBox(height: 22),
                 SectionHeader(
-                    title: 'Transaksi terbaru',
-                    actionLabel:
-                        widget.onViewTransactions == null ? null : 'Riwayat',
-                    onAction: widget.onViewTransactions),
+                    title: 'Kantong saya',
+                    actionLabel: 'Semua (${AppStore.instance.accountsTotal})',
+                    onAction: widget.onViewAccounts),
                 const SizedBox(height: 8),
-                if (!_loading && _error == null)
-                  if (recent.isEmpty)
-                    const AppCard(
-                        child: EmptyState(
-                            icon: Icons.receipt_long_outlined,
-                            text: 'Belum ada transaksi di kantong ini.',
-                            hint:
-                                'Catat pemasukan atau pengeluaran pertama Anda.'))
-                  else
-                    for (final row in recent)
-                      Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: AppCard(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 4),
-                              onTap: widget.onViewTransactions,
-                              child: TransactionTile(row: row))),
-              ])),
-      if (canCreate)
-        Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton.extended(
-                heroTag: 'dashboard-create',
-                elevation: 1,
-                focusElevation: 2,
-                hoverElevation: 2,
-                onPressed: _create,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                icon: const Icon(Icons.edit_square),
-                label: const Text('Catat transaksi'))),
-    ]);
+                AdaptiveTiles(minWidth: 140, children: [
+                  for (final pocket in accounts.take(2))
+                    AppCard(
+                        onTap: () async {
+                          final id = toNum(pocket['id'])?.toInt();
+                          if (id != null) {
+                            AppStore.instance.setActiveAccount(id);
+                            await _evaluate();
+                          }
+                        },
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                  pocket['id'] == account['id']
+                                      ? Icons.check_circle_outline_rounded
+                                      : Icons.account_balance_wallet_outlined,
+                                  semanticLabel: pocket['id'] == account['id']
+                                      ? 'Kantong aktif'
+                                      : null,
+                                  color: Theme.of(context).colorScheme.primary),
+                              const SizedBox(height: 12),
+                              Text('${pocket['name'] ?? 'Kantong'}',
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 4),
+                              Text('${pocket['accountNumber'] ?? ''}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 14),
+                              Text('Saldo',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                              Text(
+                                  hidden
+                                      ? '••••••'
+                                      : fmtMoney(pocket['saldo'], wrap: true),
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium)
+                            ]))
+                ])
+              ],
+              const SizedBox(height: 24),
+              SectionHeader(
+                  title: 'Transaksi terbaru',
+                  actionLabel:
+                      widget.onViewTransactions == null ? null : 'Riwayat',
+                  onAction: widget.onViewTransactions),
+              const SizedBox(height: 8),
+              if (!_loading && _error == null)
+                if (recent.isEmpty)
+                  AppCard(
+                      child: EmptyState(
+                          icon: Icons.receipt_long_outlined,
+                          text: 'Belum ada transaksi di kantong ini.',
+                          hint: canCreate
+                              ? 'Pilih Catat kas untuk menambahkan transaksi.'
+                              : null))
+                else
+                  for (final row in recent)
+                    Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: AppCard(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 4),
+                            onTap: widget.onViewTransactions,
+                            child: TransactionTile(row: row)))
+            ]));
   }
 }
 
@@ -280,6 +263,6 @@ class _MetricCard extends StatelessWidget {
         const SizedBox(height: 12),
         Text(label, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 4),
-        Text(value, style: Theme.of(context).textTheme.titleMedium),
+        Text(value, style: Theme.of(context).textTheme.titleMedium)
       ]));
 }
