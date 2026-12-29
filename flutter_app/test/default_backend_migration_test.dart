@@ -11,6 +11,18 @@ class _NoFiles extends PathProviderPlatform {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('a release build replaces former defaults but keeps chosen servers', () {
+    const release = 'https://api-ifintrack.rafaelvito.online';
+    const development = 'https://dev-ifintrack.rafaelvito.online';
+    bool former(String host, String current) =>
+        SessionStore.isFormerDefault(host, current: current);
+    expect(former(development, release), isTrue);
+    expect(former('https://api-fintrack.rafaelvito.online', release), isTrue);
+    expect(former(release, release), isFalse);
+    expect(former('https://own.fixture.test', release), isFalse);
+    // Build uji tetap memakai server development.
+    expect(former(development, development), isFalse);
+  });
   test('old default migrates without sending its token to the new origin',
       () async {
     PathProviderPlatform.instance = _NoFiles();

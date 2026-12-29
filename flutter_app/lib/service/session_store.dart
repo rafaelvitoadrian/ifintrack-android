@@ -85,6 +85,14 @@ class SessionStore extends ChangeNotifier {
     return uri.origin;
   }
 
+  /// Alamat bawaan build sebelumnya, yang tersimpan di HP tanpa dipilih pengguna.
+  static bool isFormerDefault(String host, {String current = Cfg.defaultHost}) =>
+      host != current &&
+      const {
+        'https://api-fintrack.rafaelvito.online',
+        'https://dev-ifintrack.rafaelvito.online',
+      }.contains(host);
+
   void _stopDiagnostics() {
     _debugMode = false;
     _showRawJson = false;
@@ -105,9 +113,8 @@ class SessionStore extends ChangeNotifier {
       _loginAt = int.tryParse(loginAt ?? '') ?? 0;
       final savedHost =
           normalizeHost((host ?? '').isEmpty ? Cfg.defaultHost : host!);
-      final migrateDefault = httpsOrigin(savedHost) == null ||
-          savedHost == 'https://api-fintrack.rafaelvito.online' &&
-              savedHost != Cfg.defaultHost;
+      final migrateDefault =
+          httpsOrigin(savedHost) == null || isFormerDefault(savedHost);
       _host = migrateDefault ? Cfg.defaultHost : savedHost;
       if (migrateDefault) {
         // A token from the old backend must never be sent to the new origin.
