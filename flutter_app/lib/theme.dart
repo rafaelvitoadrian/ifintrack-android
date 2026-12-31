@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AppTypography {
   static const family = 'PlusJakartaSans';
@@ -347,5 +348,15 @@ Color readableTextColor(BuildContext context, Color color,
 
 Color toneSoft(BuildContext context, String tone) =>
     toneColor(context, tone).withValues(alpha: isDarkMode(context) ? .16 : .09);
+
+/// Jam dan ikon baterai: terang di latar gelap, gelap di latar terang.
+SystemUiOverlayStyle statusBarOn(Brightness background) => SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: background,
+      statusBarIconBrightness: background == Brightness.dark
+          ? Brightness.light
+          : Brightness.dark,
+    );
+
 bool isDarkMode(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;

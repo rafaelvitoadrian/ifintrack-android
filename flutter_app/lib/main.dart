@@ -54,6 +54,10 @@ class AkunApp extends StatelessWidget {
             'system' => ThemeMode.system,
             _ => ThemeMode.light,
           },
+          builder: (context, child) => AnnotatedRegion(
+            value: statusBarOn(Theme.of(context).brightness),
+            child: child!,
+          ),
           home: const BootGate(),
         );
       },

@@ -159,7 +159,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final compact = MediaQuery.sizeOf(context).height < 700 ||
         MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
         MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Scaffold(
+    return AnnotatedRegion(
+      value: statusBarOn(Brightness.dark),
+      child: Scaffold(
       body: DecoratedBox(
         key: const ValueKey('login-background'),
         decoration: BoxDecoration(
@@ -338,6 +340,6 @@ class _LoginScreenState extends State<LoginScreen> {
           )),
         ]),
       ),
-    );
+    ));
   }
 }
