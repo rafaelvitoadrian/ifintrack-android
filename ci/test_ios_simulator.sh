@@ -13,8 +13,8 @@ found = [(tuple(map(int, re.findall(r"\d+", runtime))), d["name"], d["udid"])
 version, name, udid = min(d for d in found if d[0] >= (18,))
 print(name, version, file=sys.stderr)
 print(udid)')
-xcrun simctl boot "$device"
-xcrun simctl bootstatus "$device"
+# Boots the device, or waits when the runner already started it.
+xcrun simctl bootstatus "$device" -b
 xcodebuild test -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
   -destination "id=$device" -only-testing:RunnerTests
 xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
