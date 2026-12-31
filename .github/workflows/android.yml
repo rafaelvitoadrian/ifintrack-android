@@ -20,7 +20,7 @@ on:
         required: false
         type: string
       publish_ios_run_id:
-        description: 'With release_tag: also add the unsigned iOS app from this successful iOS CI run'
+        description: 'With release_tag: also add the unsigned iOS app that this iOS CI run built'
         required: false
         type: string
 
@@ -231,7 +231,9 @@ jobs:
             if [ -n "$IOS_RUN" ]; then
               [[ "$IOS_RUN" =~ ^[0-9]+$ ]]
               gh api "repos/$GH_REPO/actions/runs/$IOS_RUN" > ios-run.json
-              jq -e '.conclusion == "success" and .path == ".github/workflows/ios.yml"' ios-run.json
+              jq -e '.path == ".github/workflows/ios.yml"' ios-run.json
+              gh api "repos/$GH_REPO/actions/runs/$IOS_RUN/jobs" > ios-jobs.json
+              jq -e 'any(.jobs[]; .name == "Unsigned iOS app" and .conclusion == "success")' ios-jobs.json
               gh run download "$IOS_RUN" --name iFintrack-iOS-unsigned --dir apks
               unzip -tq apks/iFintrack-iOS-unsigned.ipa
             fi

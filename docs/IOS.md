@@ -1,7 +1,7 @@
 # iFintrack untuk iOS
 
 - Minimal iOS 18, untuk iPhone dan iPad.
-- Workflow **iOS CI** membuat `iFintrack-iOS-unsigned.ipa`, menjalankan tes native, lalu membuka aplikasi di simulator iPhone. Jalankan manual lewat **Actions → iOS CI**.
+- Workflow **iOS CI** membuat `iFintrack-iOS-unsigned.ipa`, menjalankan tes native, lalu membuka aplikasi di simulator iPhone. Jalankan manual lewat **Actions → iOS CI**. Pada tag `v*`, file itu juga masuk ke GitHub Release.
 - Backend dan Tebby memakai alamat yang sama dengan rilis Android.
 
 ## Memasang

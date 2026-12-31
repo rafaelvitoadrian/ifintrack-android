@@ -13,4 +13,4 @@ Untuk tag yang diawali `v`, workflow juga membuat APK uji `basic` dan `notificat
 
 Pipeline memeriksa identitas paket, pemisahan izin notifikasi, dan tanda tangan. Kedua varian diperiksa dengan SHA-256 sebelum berkas diunggah ke halaman GitHub Release. Token workflow hanya mendapat izin tulis pada job unggah. Catatan rilis yang sudah ada dipertahankan. Distribusi melalui Play Console ditangani terpisah.
 
-Tag `v1.0.p` mengidentifikasi GitHub Release. Aplikasi Android memakai nama versi numerik dari `pubspec.yaml`, yaitu `1.5.1`.
+Tag `v1.0.p` mengidentifikasi GitHub Release. Aplikasi Android memakai nama versi numerik dari `pubspec.yaml`.

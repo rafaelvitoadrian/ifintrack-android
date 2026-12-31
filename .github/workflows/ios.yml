@@ -52,3 +52,30 @@ jobs:
           path: .ci-artifacts/*.png
           include-hidden-files: true
           retention-days: 14
+
+  publish:
+    name: Attach the iOS app to GitHub Release
+    needs: [ipa, simulator]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: iFintrack-iOS-unsigned
+          path: ios
+      - name: Upload
+        working-directory: ios
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          unzip -tq iFintrack-iOS-unsigned.ipa
+          sha256sum iFintrack-iOS-unsigned.ipa | tee SHA256SUMS-ios.txt
+          if ! gh release view "$RELEASE_TAG" >/dev/null; then
+            gh release create "$RELEASE_TAG" --verify-tag --prerelease --generate-notes
+          fi
+          gh release upload "$RELEASE_TAG" iFintrack-iOS-unsigned.ipa SHA256SUMS-ios.txt --clobber
