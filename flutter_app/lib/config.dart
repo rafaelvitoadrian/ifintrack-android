@@ -28,8 +28,11 @@ class Cfg {
   static const String categoryBase = '/api/v1/category';
   static const String transaksiList = '/api/v1/transaksikeuangan/lists';
   static const String transaksiReport = '/api/v1/transaksikeuangan/report';
+  static const String transaksiOverview = '/api/v1/transaksikeuangan/overview';
   static const String transaksiDetail = '/api/v1/transaksikeuangan/detail';
   static const String transaksiBase = '/api/v1/transaksikeuangan';
+  static const String transfer = '/api/v1/transfer';
+  static const String budget = '/api/v1/budget';
   static const String userList = '/api/v2/user';
   static String userById(String id) =>
       '/api/v2/user/${Uri.encodeComponent(id)}';

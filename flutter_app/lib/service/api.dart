@@ -4,8 +4,10 @@ library;
 import '../config.dart';
 import '../util/columnar.dart' show toNum;
 import '../util/finance_dto.dart';
-import '../util/format.dart' show dateOnly;
+import '../util/budget.dart';
+import '../util/format.dart' show dateOnly, toApiDateTime;
 import '../util/list_page.dart';
+import '../util/overview_model.dart';
 import '../util/transaction_filters.dart';
 import 'api_error.dart';
 import 'http_client.dart';
@@ -53,6 +55,9 @@ List<Map<String, dynamic>> _asRows(Object? d) {
   if (v is Map) return [Map<String, dynamic>.from(v)];
   return const <Map<String, dynamic>>[];
 }
+
+/// Server lama tidak punya endpoint ini.
+bool _unsupported(ApiError e) => e.status == 404 || e.status == 405;
 
 /// Nilai kosong tidak ikut dikirim (lihat [buildUri]).
 Map<String, String> _pageQuery(
@@ -388,6 +393,100 @@ class Api {
       rethrow;
     }
   }
+
+  /// Isi beranda sampai [today]. Null bila server belum menyediakannya.
+  Future<OverviewModel?> overview(String idAkun, DateTime today) async {
+    try {
+      final res = await get(
+          Cfg.transaksiOverview,
+          RequestOpts(query: {
+            'idAkun': idAkun,
+            'date_to': dateOnly(today.toIso8601String()),
+          }));
+      final data = _unwrap(res.data);
+      return data is Map && data['daily'] is List
+          ? OverviewModel.fromJson(Map<String, dynamic>.from(data))
+          : null;
+    } on ApiError catch (e) {
+      if (_unsupported(e)) return null;
+      rethrow;
+    }
+  }
+
+  /// [requestId] dibuat sekali per formulir. 409 berarti percobaan sebelumnya
+  /// ternyata sudah tercatat, jadi transfer tidak pernah tercatat dua kali.
+  Future<void> createTransfer(
+      {required String requestId,
+      required int from,
+      required int to,
+      required num nominal,
+      num? fee,
+      String description = '',
+      required DateTime date}) async {
+    try {
+      await post(
+          Cfg.transfer,
+          RequestOpts(json: {
+            'requestId': requestId,
+            'fromAccount': from,
+            'toAccount': to,
+            'nominal': nominal,
+            'fee': fee,
+            'description':
+                description.trim().isEmpty ? null : description.trim(),
+            'transactionDate': toApiDateTime(date),
+          }, timeoutMs: Cfg.writeTimeoutMs));
+    } on ApiError catch (e) {
+      if (e.status == 409) return;
+      throw _unsupported(e)
+          ? ApiError('Server ini belum mendukung transfer antar kantong.',
+              status: e.status)
+          : e;
+    }
+  }
+
+  /// Anggaran pada minggu dan bulan yang memuat [today]. Null bila server
+  /// belum mendukungnya.
+  Future<List<Budget>?> budgets(String idAkun, DateTime today) async {
+    try {
+      final res = await get(
+          Cfg.budget,
+          RequestOpts(query: {
+            'idAkun': idAkun,
+            'date': dateOnly(today.toIso8601String()),
+          }));
+      return _asRows(res.data).map(Budget.fromJson).toList(growable: false);
+    } on ApiError catch (e) {
+      if (_unsupported(e)) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> saveBudget(
+      {int? id,
+      required int account,
+      int? categoryId,
+      required String period,
+      required num amount}) async {
+    final opts = RequestOpts(json: {
+      if (id != null) 'id': id,
+      'idAkun': account,
+      'category_id': categoryId,
+      'period': period,
+      'amount': amount,
+    }, timeoutMs: Cfg.writeTimeoutMs);
+    try {
+      await (id == null ? post(Cfg.budget, opts) : put(Cfg.budget, opts));
+    } on ApiError catch (e) {
+      if (e.status != 409) rethrow;
+      throw ApiError(
+          'Pilihan ini sudah punya anggaran dengan periode yang sama. '
+          'Ubah anggaran yang ada.',
+          status: 409);
+    }
+  }
+
+  Future<void> deleteBudget(int id) => _delete('${Cfg.budget}/$id');
 
   Future<Map<String, dynamic>> getTransaksi(String idAkun, String idTk,
       [RequestOpts? opts]) async {

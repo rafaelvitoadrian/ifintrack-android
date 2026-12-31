@@ -9,6 +9,7 @@ import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import 'account_screen.dart';
 import 'ai_screen.dart';
+import 'budget_screen.dart';
 import 'dashboard_screen.dart';
 import 'kategori_screen.dart';
 import 'pengaturan_screen.dart';
@@ -118,12 +119,14 @@ class _HomeScreenState extends State<HomeScreen> {
             onViewAccounts: AccessStore.instance.canRoute('akun')
                 ? () => setState(() => _tab = 2)
                 : null,
+            onViewBudgets: () => _open('anggaran'),
             onViewReport: AccessStore.instance.canRoute('report')
                 ? () => setState(() => _tab = 3)
                 : null),
         'transaksi' => const TransaksiScreen(),
         'akun' => const AccountScreen(),
         'report' => const ReportScreen(),
+        'anggaran' => const BudgetScreen(),
         'kategori' => const KategoriScreen(),
         'users' => const UsersScreen(),
         'pengaturan' => PengaturanScreen(onLogout: _confirmLogout),
@@ -314,6 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 const _moreItems = [
+  (route: 'anggaran', label: 'Anggaran', icon: Icons.savings_outlined),
   (route: 'kategori', label: 'Kategori', icon: Icons.category_outlined),
   (route: 'users', label: 'Pengguna', icon: Icons.people_alt_outlined),
   (route: 'pengaturan', label: 'Pengaturan', icon: Icons.tune_rounded),

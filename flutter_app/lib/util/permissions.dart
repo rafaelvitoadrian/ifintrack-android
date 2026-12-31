@@ -54,12 +54,16 @@ bool canViewRoute(Map<String, int> index, String route) {
     return ['akun', 'kategori', 'transaksi']
         .every((m) => hasPermission(index, m));
   }
+  // Batasnya per kategori, pemakaiannya dari transaksi kantong.
+  if (route == 'anggaran') return canViewRoute(index, 'report');
   return menuFunctions.containsKey(route) && hasPermission(index, route);
 }
 
 String? requestMenu(String path) {
   if (RegExp(r'^/api/v1/akunkeuangan(?:/|$)').hasMatch(path)) return 'akun';
   if (RegExp(r'^/api/v1/category(?:/|$)').hasMatch(path)) return 'kategori';
+  if (RegExp(r'^/api/v1/(?:transfer|budget)(?:/|$)').hasMatch(path))
+    return 'transaksi';
   if (RegExp(r'^/api/v1/transaksikeuangan(?:/|$)').hasMatch(path))
     return 'transaksi';
   if (RegExp(r'^/api/v2/user(?:/|$)').hasMatch(path)) return 'users';

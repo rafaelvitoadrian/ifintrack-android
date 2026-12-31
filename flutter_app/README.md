@@ -46,6 +46,12 @@ Beranda, transaksi, kantong, analitik, kategori, manajemen user, pengaturan, dan
 
 Daftar transaksi, kategori, kantong, dan user diambil 25 baris per halaman; pencarian, filter, urutan, dan totalnya dihitung server. Laporan memakai `/api/v1/transaksikeuangan/report`. Bila server belum mendukung parameter tersebut (respons tanpa `pagination`, atau endpoint laporan tidak ada), aplikasi memuat daftar penuh dan menghitungnya di perangkat. Kontraknya ada di `lib/util/list_page.dart` dan `lib/service/report_source.dart`.
 
+Beranda membandingkan bulan berjalan dengan rata-rata tiga bulan sebelumnya dan menampilkan pengeluaran teratas, memakai `/api/v1/transaksikeuangan/overview`; tanpa endpoint itu hitungannya dilakukan di perangkat (`lib/util/overview_model.dart`).
+
+- **Transfer antar kantong** (`/api/v1/transfer`): satu `requestId` per formulir, sehingga mencoba lagi tidak mencatat dua kali. Transfer mengubah saldo, tetapi tidak dihitung sebagai pemasukan atau pengeluaran, dan tidak bisa diedit. Menghapus satu sisi menghapus keduanya.
+- **Anggaran** (`/api/v1/budget`): batas mingguan atau bulanan untuk satu kategori atau semua pengeluaran. Izinnya mengikuti transaksi.
+- **Catat dengan AI** (`/__akun/agent/quick-entry`): hasil bacaan selalu diperiksa dulu, lalu disimpan satu per satu ke backend. Perlu izin AI Chatbot dan Transaction tingkat Initiate.
+
 Login memakai `/api/v1/user/loginv2`, kemudian memuat `/api/v2/user/fetchAuthorizedPermissionProfiles`. Pemetaan fungsi dan level View / Initiate / Approve sama dengan `akunkeuangan-web-react/src/utils/permissions.js`. Menu mengikuti izin baca; request tulis diperiksa lagi di HTTP client. Izin yang gagal dimuat tidak membuka akses. Backend tetap menjadi otoritas izin.
 
 Respons akun, kategori, transaksi, dan user dinormalisasi dari DTO flat/nested. Lifecycle mengirim `activationType: {identActivationType}`. Update user mempertahankan permission profile terbaru dan tidak mengirim password. Form pembuatan user memakai pilihan nama profil izin yang tersedia; referensi internalnya tetap dikirim melalui API.
@@ -92,8 +98,8 @@ IFINTRACK_TEST_HOST=http://alamat-server:9090 IFINTRACK_TEST_USER=nama IFINTRACK
 Versi 1.3.0 menambahkan report berdasarkan `referensi/report` dan kotak masuk notifikasi bank.
 Laporan mencakup harian, mingguan (Senin–Minggu), bulanan, kuartalan, tahunan,
 semua waktu dan rentang tanggal inklusif, beserta rincian kategori, tren dan
-rata-rata tiga bulan kalender sebelumnya. Saldo awal/akhir periode tidak dibuat
-dari asumsi; arus kas dihitung dari transaksi. Jenis kategori yang valid mengikuti
+rata-rata tiga bulan kalender sebelumnya. Saldo awal/akhir periode dan
+tren saldo hanya ditampilkan bila server mengirimnya; arus kas dihitung dari transaksi. Jenis kategori yang valid mengikuti
 kontrak laporan web, dan perbedaan jenis transaksi ditandai.
 
 Untuk memakai notifikasi bank, buka **Lainnya → Notifikasi bank**, aktifkan fitur,

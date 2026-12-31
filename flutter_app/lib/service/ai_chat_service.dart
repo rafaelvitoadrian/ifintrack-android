@@ -4,6 +4,8 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../config.dart';
+import '../util/columnar.dart' show toNum;
+import '../util/format.dart' show parseDate;
 import 'access_store.dart';
 import 'api_error.dart';
 import 'diagnostics.dart';
@@ -47,6 +49,35 @@ String newMessageId() {
 }
 
 class AiCancelled implements Exception {}
+
+/// Satu baris hasil baca, dapat diubah sebelum disimpan.
+class QuickEntryItem {
+  String name;
+  num amount;
+  int direction;
+  int? categoryId;
+  DateTime date;
+  QuickEntryItem(
+      {required this.name,
+      required this.amount,
+      required this.direction,
+      required this.categoryId,
+      required this.date});
+
+  static QuickEntryItem? tryParse(Map value) {
+    final amount = toNum(value['amount']);
+    final date = parseDate(value['date']);
+    final type = value['type'];
+    return amount == null || date == null || (type != 1 && type != 2)
+        ? null
+        : QuickEntryItem(
+            name: '${value['name'] ?? ''}',
+            amount: amount,
+            direction: type,
+            categoryId: toNum(value['categoryId'])?.toInt(),
+            date: date);
+  }
+}
 
 String visibleAiText(Object? value, {required bool diagnostics}) {
   var text = visibleTransactionNote(value);
@@ -331,6 +362,38 @@ class AiChatService {
         request.headers.remove('x-akun-target');
         return _read(
             await client.send(request).timeout(const Duration(seconds: 20)));
+      });
+  /// Membaca catatan bebas menjadi daftar transaksi untuk diperiksa. Tidak ada
+  /// yang disimpan di sini.
+  Future<List<QuickEntryItem>> quickEntry(int account, String text) =>
+      _using((client, current) async {
+        // Model perlu waktu berpikir.
+        const patience = Duration(seconds: 120);
+        final request = _request('POST', '/quick-entry')
+          ..body = jsonEncode({'accountId': account, 'text': text});
+        final Map<String, dynamic> result;
+        try {
+          result =
+              await _read(await client.send(request).timeout(patience));
+        } on TimeoutException {
+          throw ApiError('Tebby terlalu lama membaca catatan. Coba lagi.');
+        } on ApiError catch (e) {
+          throw e.status == 404
+              ? ApiError(
+                  'Server Tebby belum mendukung fitur ini. Catat manual dulu.',
+                  status: 404)
+              : e;
+        }
+        final items = [
+          if (result['items'] is List)
+            for (final item in (result['items'] as List).whereType<Map>())
+              ?QuickEntryItem.tryParse(item)
+        ];
+        if (items.isEmpty) {
+          throw ApiError('Tidak ada transaksi yang terbaca. '
+              'Tulis nama dan nominalnya.');
+        }
+        return items;
       });
   Future<List<Map<String, dynamic>>> threads() async {
     final result = await request('GET', '/threads');

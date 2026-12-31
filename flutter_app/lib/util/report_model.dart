@@ -127,6 +127,16 @@ class ReportCategory {
   final int direction;
   final num amount;
   const ReportCategory(this.key, this.name, this.direction, this.amount);
+  factory ReportCategory.fromJson(Map row) {
+    final name = '${row['category_name'] ?? ''}'.trim();
+    return ReportCategory(
+        row['category_id'] == null
+            ? '$uncategorizedKey${row['category_type']}'
+            : '${row['category_id']}',
+        name.isEmpty ? 'Tanpa kategori' : name,
+        (toNum(row['category_type']) ?? 0).toInt(),
+        toNum(row['amount']) ?? 0);
+  }
 }
 
 class ReportBucket {
@@ -134,6 +144,9 @@ class ReportBucket {
   final String label;
   num income = 0;
   num expense = 0;
+
+  /// Saldo di akhir titik ini, termasuk transfer; null bila tidak dikirim.
+  num? balance;
   ReportBucket(this.start, this.label);
   num value(int direction) => direction == 1 ? income : expense;
 }
@@ -166,6 +179,8 @@ class ReportDataset {
     final entries = <ReportEntry>[];
     var invalid = 0;
     for (final row in transactions) {
+      // Uang yang pindah kantong bukan pemasukan atau pengeluaran.
+      if (row['transfer'] is Map) continue;
       final type = toNum(row['jenis']);
       final amount = toNum(row['nominal']);
       if ((type != 1 && type != 2) ||
@@ -328,6 +343,12 @@ class ReportSummary {
 
   /// Rata-rata bulanan 3 bulan sebelum rentang, per arah (1 masuk, 2 keluar).
   final Map<int, num> previousAverage;
+
+  /// Saldo sebelum dan sesudah rentang; null bila server tidak mengirimnya.
+  final num? opening, closing;
+
+  /// Uang dari kantong lain dikurangi yang keluar ke kantong lain.
+  final num transfers;
   const ReportSummary(
       this.count,
       this.categories,
@@ -338,7 +359,10 @@ class ReportSummary {
       this.undated,
       this.calendarDayCount,
       this.invalidRows,
-      this.previousAverage);
+      this.previousAverage,
+      [this.opening,
+      this.closing,
+      this.transfers = 0]);
 
   /// Isi `data` dari endpoint laporan; aturannya sama dengan [ReportDataset].
   factory ReportSummary.fromJson(Map<String, dynamic> data) {
@@ -351,15 +375,7 @@ class ReportSummary {
         count('count'),
         [
           for (final row in rows('categories'))
-            ReportCategory(
-                row['category_id'] == null
-                    ? '$uncategorizedKey${row['category_type']}'
-                    : '${row['category_id']}',
-                '${row['category_name'] ?? ''}'.trim().isEmpty
-                    ? 'Tanpa kategori'
-                    : '${row['category_name']}'.trim(),
-                amount(row['category_type']).toInt(),
-                amount(row['amount'])),
+            ReportCategory.fromJson(row),
         ],
         [
           for (final row in rows('buckets'))
@@ -372,7 +388,8 @@ class ReportSummary {
                     _ => fmtDate(date.toIso8601String()).substring(3),
                   })
                 ..income = amount(row['income'])
-                ..expense = amount(row['expense']),
+                ..expense = amount(row['expense'])
+                ..balance = toNum(row['balance']),
         ],
         amount(data['income']),
         amount(data['expense']),
@@ -380,7 +397,10 @@ class ReportSummary {
         count('undated'),
         count('days'),
         count('invalid'),
-        {1: amount(average['income']), 2: amount(average['expense'])});
+        {1: amount(average['income']), 2: amount(average['expense'])},
+        toNum(data['opening_balance']),
+        toNum(data['closing_balance']),
+        amount(data['transfer_net']));
   }
   ReportSummary withAverage(int direction, num average) => ReportSummary(
       count,
@@ -392,8 +412,25 @@ class ReportSummary {
       undated,
       calendarDayCount,
       invalidRows,
-      {...previousAverage, direction: average});
+      {...previousAverage, direction: average},
+      opening,
+      closing,
+      transfers);
   num get net => income - expense;
+
+  /// Saldo pada akhir setiap titik grafik. Server yang tidak mengirimnya juga
+  /// belum mengenal transfer, jadi cukup dihitung mundur dari saldo akhir.
+  List<num> get balances {
+    var balance = closing ?? 0;
+    final result = <num>[];
+    for (final bucket in buckets.reversed) {
+      balance = bucket.balance ?? balance;
+      result.add(balance);
+      balance -= bucket.income - bucket.expense;
+    }
+    return result.reversed.toList();
+  }
+
   num total(int direction) => direction == 1 ? income : expense;
   num dailyAverage(int direction) =>
       calendarDayCount > 0 ? total(direction) / calendarDayCount : 0;

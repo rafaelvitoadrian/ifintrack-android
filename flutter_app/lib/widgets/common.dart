@@ -592,6 +592,45 @@ class ShareBar extends StatelessWidget {
       ));
 }
 
+/// Nama kategori, nilainya, dan porsinya. Dipakai laporan dan beranda.
+class CategoryShareRow extends StatelessWidget {
+  final String name, value;
+  final num share;
+  final Color color;
+  final VoidCallback? onTap;
+  const CategoryShareRow(
+      {super.key,
+      required this.name,
+      required this.value,
+      required this.share,
+      required this.color,
+      this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: onTap == null ? 0 : 48),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+                child: Column(children: [
+                  Row(children: [
+                    Expanded(child: Text(name, style: text.bodyMedium)),
+                    const SizedBox(width: AppSpace.md),
+                    Text(value,
+                        style: text.labelLarge?.copyWith(fontFeatures: const [
+                          FontFeature.tabularFigures(),
+                        ]))
+                  ]),
+                  const SizedBox(height: AppSpace.sm),
+                  ShareBar(share: share.toDouble(), color: color)
+                ]))));
+  }
+}
+
 /// Pemasukan, pengeluaran, dan selisihnya dalam satu kartu tanpa kotak di
 /// dalam kotak.
 class CashFlowCard extends StatelessWidget {
@@ -1136,27 +1175,34 @@ class TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final income = toNum(row['jenis']) == 1;
     final raw = row['category'];
-    final category = raw is Map && raw['category_name'] != null
-        ? '${raw['category_name']}'
-        : 'Tanpa kategori';
+    final transfer = row['transfer'] is Map;
+    final category = transfer
+        ? 'Antar kantong'
+        : raw is Map && raw['category_name'] != null
+            ? '${raw['category_name']}'
+            : 'Tanpa kategori';
     final date = parseDate(row['transactionDate']);
     final when = date == null
         ? null
         : showDate
             ? fmtDateTime(row['transactionDate'])
             : '${date.hour.toString().padLeft(2, '0')}.${date.minute.toString().padLeft(2, '0')}';
-    final color = toneColor(context, income ? 'income' : 'expense');
+    final color = toneColor(
+        context, transfer ? 'primary' : (income ? 'income' : 'expense'));
 
     return AppRow(
         onTap: onTap,
         leading: MenuIcon(
-            icon: categoryIcon(category, income: income), color: color),
+            icon: transfer
+                ? Icons.swap_horiz_rounded
+                : categoryIcon(category, income: income),
+            color: color),
         title: '${row['name'] ?? '-'}',
         subtitle: when == null ? category : '$category · $when',
         value: '${income ? '+' : '−'}'
             '${fmtMoney((toNum(row['nominal']) ?? 0).abs(), wrap: true)}',
         // Pengeluaran adalah keadaan biasa; hanya pemasukan yang diberi warna.
-        valueColor: income ? color : null);
+        valueColor: income && !transfer ? color : null);
   }
 }
 

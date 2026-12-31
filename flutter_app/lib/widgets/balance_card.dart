@@ -40,24 +40,25 @@ class HeroAmount extends StatelessWidget {
   }
 }
 
+/// Saldo semua kantong dan tiga cara mencatat.
 class BalanceCard extends StatelessWidget {
-  final Map<String, dynamic> account;
-  final VoidCallback? onCreate;
-  final VoidCallback? onAccounts;
-  final VoidCallback? onReport;
+  final String label;
+  final Object? amount;
+  final VoidCallback? onCreate, onQuickEntry, onTransfer;
   const BalanceCard(
       {super.key,
-      required this.account,
+      required this.label,
+      required this.amount,
       this.onCreate,
-      this.onAccounts,
-      this.onReport});
+      this.onQuickEntry,
+      this.onTransfer});
 
   @override
   Widget build(BuildContext context) => HeroCard(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        HeroAmount(label: 'Saldo kantong aktif', amount: account['saldo']),
-        if (onCreate != null || onAccounts != null || onReport != null) ...[
+        HeroAmount(label: label, amount: amount),
+        if (onCreate != null || onQuickEntry != null || onTransfer != null) ...[
           const SizedBox(height: AppSpace.xl),
           AdaptiveTiles(minWidth: 88, gap: AppSpace.sm, children: [
             if (onCreate != null)
@@ -66,16 +67,16 @@ class BalanceCard extends StatelessWidget {
                   icon: Icons.add_rounded,
                   onPressed: onCreate!,
                   primary: true),
-            if (onAccounts != null)
+            if (onQuickEntry != null)
               _BalanceAction(
-                  label: 'Kantong',
-                  icon: Icons.account_balance_wallet_outlined,
-                  onPressed: onAccounts!),
-            if (onReport != null)
+                  label: 'Dengan AI',
+                  icon: Icons.auto_awesome_outlined,
+                  onPressed: onQuickEntry!),
+            if (onTransfer != null)
               _BalanceAction(
-                  label: 'Analisis',
-                  icon: Icons.query_stats_rounded,
-                  onPressed: onReport!),
+                  label: 'Transfer',
+                  icon: Icons.swap_horiz_rounded,
+                  onPressed: onTransfer!),
           ])
         ],
       ]));

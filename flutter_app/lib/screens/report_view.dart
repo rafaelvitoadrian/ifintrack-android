@@ -19,6 +19,7 @@ import '../widgets/category_selector.dart';
 import '../widgets/common.dart';
 import '../widgets/paged_rows.dart';
 import '../widgets/report_charts.dart';
+import 'trend_report.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -33,6 +34,7 @@ class _ReportScreenState extends State<ReportScreen> {
   ReportRange _range = ReportRange(ReportPeriod.month, DateTime.now());
   ReportSummary? _summary;
   int _generation = 0;
+  bool _trend = false;
   @override
   void initState() {
     super.initState();
@@ -48,7 +50,8 @@ class _ReportScreenState extends State<ReportScreen> {
       if (!mounted || generation != _generation) return;
       setState(() => _gate = gate);
       if (gate.status != GateStatus.ready) return;
-      final source = _source = ApiReportSource('${gate.account!['id']}');
+      final source = ApiReportSource('${gate.account!['id']}');
+      setState(() => _source = source);
       final summary = await source.summary(_range);
       if (!mounted || generation != _generation) return;
       setState(() => _summary = summary);
@@ -91,13 +94,28 @@ class _ReportScreenState extends State<ReportScreen> {
           PageHeader(
               title: 'Laporan keuangan',
               subtitle: '${_gate.account?['name'] ?? 'Kantong'}'),
-          ReportPeriodPicker(range: _range, onChanged: _change),
+          FilterChips(
+              options: const {
+                'summary': 'Ringkasan',
+                'trend': 'Tren per bulan'
+              },
+              selected: _trend ? 'trend' : 'summary',
+              onSelected: (v) => setState(() => _trend = v == 'trend')),
           const SizedBox(height: AppSpace.sm),
-          if (_error != null)
-            ErrorBlock(error: _error!, onRetry: () => _load(force: true))
-          else if (m == null)
-            const LoadingRows(label: 'Memuat laporan…'),
-          if (m != null) ...[
+          if (_trend && _source != null)
+            TrendReport(
+                key: ObjectKey(_source),
+                source: _source!,
+                accountId: '${_gate.account!['id']}')
+          else ...[
+            ReportPeriodPicker(range: _range, onChanged: _change),
+            const SizedBox(height: AppSpace.sm),
+            if (_error != null)
+              ErrorBlock(error: _error!, onRetry: () => _load(force: true))
+            else if (m == null)
+              const LoadingRows(label: 'Memuat laporan…'),
+          ],
+          if (m != null && !_trend) ...[
             HeroCard(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -111,6 +129,10 @@ class _ReportScreenState extends State<ReportScreen> {
                       income: m.total(1), expense: m.total(2), onHero: true)
                 ])),
             const SizedBox(height: AppSpace.lg),
+            if (m.closing != null) ...[
+              _Balances(summary: m),
+              const SizedBox(height: AppSpace.lg)
+            ],
             _DataNotes(summary: m),
             if (m.count == 0)
               const EmptyState(
@@ -150,6 +172,29 @@ class _ReportScreenState extends State<ReportScreen> {
             ],
           ]
         ]));
+  }
+}
+
+/// Saldo di awal dan akhir periode. Transfer disebut karena mengubah saldo
+/// tanpa muncul sebagai pemasukan atau pengeluaran.
+class _Balances extends StatelessWidget {
+  final ReportSummary summary;
+  const _Balances({required this.summary});
+  @override
+  Widget build(BuildContext context) {
+    final hidden = BalancePrivacy.hidden(context);
+    String money(num? value) => hidden ? '••••••' : fmtMoney(value);
+    final moved = summary.transfers;
+    return AppCard(
+        child: KvList(pairs: [
+      ('Saldo awal', money(summary.opening)),
+      if (moved != 0)
+        (
+          moved > 0 ? 'Masuk dari kantong lain' : 'Keluar ke kantong lain',
+          money(moved.abs())
+        ),
+      ('Saldo akhir', money(summary.closing)),
+    ]));
   }
 }
 
@@ -244,23 +289,12 @@ class _CategoryOverview extends StatelessWidget {
         Text('Belum ada pada periode ini.', style: text.bodySmall)
       else ...[
         for (final category in categories.take(4))
-          Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-              child: Column(children: [
-                Row(children: [
-                  Expanded(child: Text(category.name, style: text.bodyMedium)),
-                  const SizedBox(width: AppSpace.md),
-                  Text(
-                      '${total > 0 ? (category.amount / total * 100).toStringAsFixed(0) : 0}%',
-                      style: text.labelLarge?.copyWith(fontFeatures: const [
-                        FontFeature.tabularFigures(),
-                      ]))
-                ]),
-                const SizedBox(height: AppSpace.sm),
-                ShareBar(
-                    share: total > 0 ? category.amount / total : 0,
-                    color: color)
-              ])),
+          CategoryShareRow(
+              name: category.name,
+              value:
+                  '${total > 0 ? (category.amount / total * 100).toStringAsFixed(0) : 0}%',
+              share: total > 0 ? category.amount / total : 0,
+              color: color),
         Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(

@@ -13,8 +13,8 @@ void main() {
   });
 
   test('compactMoney singkat untuk chart', () {
-    expect(compactMoney(1200000), 'Rp1.2 jt');
-    expect(compactMoney(3400000000), 'Rp3.4 M');
+    expect(compactMoney(1200000), 'Rp1,2 jt');
+    expect(compactMoney(3400000000), 'Rp3,4 M');
     expect(compactMoney(1500), 'Rp2 rb');
   });
 

@@ -20,6 +20,7 @@ import '../widgets/balance_card.dart' show HeroAmount;
 import '../widgets/brand.dart' show MenuIcon;
 import '../widgets/common.dart';
 import '../widgets/paged_rows.dart';
+import '../widgets/transfer_sheet.dart';
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -200,6 +201,12 @@ class _AccountScreenState extends State<AccountScreen> {
         primary: ('Pakai kantong', () => _use(fresh)));
   }
 
+  Future<void> _transfer({Object? from}) async {
+    final saved =
+        await showTransferSheet(context, from: toNum(from)?.toInt());
+    if (saved && mounted) await _reload();
+  }
+
   void _use(Map<String, dynamic> account) {
     final id = toNum(account['id'])?.toInt();
     if (id == null) return;
@@ -237,6 +244,11 @@ class _AccountScreenState extends State<AccountScreen> {
         onRefresh: _reload,
         child: ListView(padding: kScreenPadding, children: [
           PageHeader(title: 'Kantong saya', actions: [
+            if (canTransfer)
+              IconButton(
+                  tooltip: 'Transfer antar kantong',
+                  onPressed: _transfer,
+                  icon: const Icon(Icons.swap_horiz_rounded)),
             FilledButton.icon(
                 onPressed: AccessStore.instance.can('akun', 'initiate')
                     ? _openCreate
@@ -296,6 +308,9 @@ class _AccountScreenState extends State<AccountScreen> {
                       AppStore.instance.activeAccountId,
                   onTap: () => _openDetail(rows[i]),
                   onUse: () => _use(rows[i]),
+                  onTransfer: canTransfer
+                      ? () => _transfer(from: rows[i]['id'])
+                      : null,
                   onEdit: () => _openEdit(rows[i]),
                   onDelete: () => _delete(rows[i])))
         ]));
@@ -307,6 +322,7 @@ class _WalletRow extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final VoidCallback onUse;
+  final VoidCallback? onTransfer;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -315,6 +331,7 @@ class _WalletRow extends StatelessWidget {
     required this.active,
     required this.onTap,
     required this.onUse,
+    required this.onTransfer,
     required this.onEdit,
     required this.onDelete,
   });
@@ -345,11 +362,15 @@ class _WalletRow extends StatelessWidget {
         icon: Icon(Icons.more_vert_rounded, color: scheme.onSurfaceVariant),
         onSelected: (v) {
           if (v == 'use') onUse();
+          if (v == 'transfer') onTransfer!();
           if (v == 'edit') onEdit();
           if (v == 'delete') onDelete();
         },
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'use', child: Text('Pakai kantong ini')),
+          if (onTransfer != null)
+            const PopupMenuItem(
+                value: 'transfer', child: Text('Transfer dari sini')),
           if (AccessStore.instance.can('akun', 'initiate')) ...[
             const PopupMenuItem(value: 'edit', child: Text('Ubah')),
             PopupMenuItem(

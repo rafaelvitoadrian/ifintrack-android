@@ -22,7 +22,10 @@ import '../widgets/category_selector.dart';
 import '../widgets/account_picker.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/common.dart';
+import '../widgets/form_fields.dart';
 import '../widgets/paged_rows.dart';
+import '../widgets/quick_entry_sheet.dart';
+import '../widgets/transfer_sheet.dart';
 
 class TransaksiScreen extends StatefulWidget {
   const TransaksiScreen({super.key});
@@ -104,15 +107,25 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
   Future<void> _delete(Map<String, dynamic> row) async {
     final messenger = ScaffoldMessenger.of(context);
     final deleted = await confirmDelete(context,
-        title: 'Hapus transaksi?',
-        message: 'Transaksi “${row['name'] ?? '-'}” senilai '
-            '${fmtMoney(row['nominal'])} akan dihapus dan saldo kantong '
-            'disesuaikan.',
+        title: row['transfer'] is Map ? 'Hapus transfer?' : 'Hapus transaksi?',
+        message: row['transfer'] is Map
+            ? 'Transfer senilai ${fmtMoney(row['nominal'])} akan dihapus dari '
+                'kedua kantong dan saldonya disesuaikan. Biaya transfer '
+                'dihapus terpisah.'
+            : 'Transaksi “${row['name'] ?? '-'}” senilai '
+                '${fmtMoney(row['nominal'])} akan dihapus dan saldo kantong '
+                'disesuaikan.',
         inUse: 'Transaksi ini sedang dipakai data lain.',
         delete: () => api.deleteTransaksi('${row['id']}'));
     if (!deleted) return;
     AppStore.instance.invalidateData('${_gate.account?['id']}');
-    messenger.showSnackBar(const SnackBar(content: Text('Transaksi dihapus.')));
+    if (row['transfer'] case {'account': {'id': final Object other}}) {
+      AppStore.instance.invalidateData('$other');
+    }
+    messenger.showSnackBar(SnackBar(
+        content: Text(row['transfer'] is Map
+            ? 'Transfer dihapus dari kedua kantong.'
+            : 'Transaksi dihapus.')));
     if (mounted) await _list.reload();
   }
 
@@ -140,6 +153,10 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
             }));
   }
 
+  Future<void> _other(Future<bool> Function() record) async {
+    if (await record() && mounted) await _evaluate();
+  }
+
   Future<void> _openDetail(Map<String, dynamic> row) async {
     Map<String, dynamic> fresh = row;
     try {
@@ -149,25 +166,38 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
     final canEdit = AccessStore.instance.can('transaksi', 'initiate');
     final income = toNum(fresh['jenis']) == 1;
     final note = visibleTransactionNote(fresh['description']);
+    final transfer = fresh['transfer'];
+    final other = transfer is Map ? transfer['account'] : null;
     await showDetailSheet(context,
         title: 'Detail transaksi',
         name: '${fresh['name'] ?? '-'}',
         amount: '${income ? '+' : '−'}${fmtMoney(fresh['nominal'])}',
-        amountColor: income ? toneColor(context, 'income') : null,
+        amountColor: income && transfer is! Map
+            ? toneColor(context, 'income')
+            : null,
         pairs: [
-          ('Jenis', Cfg.directionLabel(fresh['jenis'])),
-          (
-            'Kategori',
-            fresh['category'] is Map
-                ? '${fresh['category']['category_name']}'
-                : 'Belum ada'
-          ),
+          if (transfer is Map) ...[
+            ('Jenis', 'Transfer antar kantong'),
+            if (other is Map)
+              (income ? 'Dari kantong' : 'Ke kantong', other['name'])
+          ] else ...[
+            ('Jenis', Cfg.directionLabel(fresh['jenis'])),
+            (
+              'Kategori',
+              fresh['category'] is Map
+                  ? '${fresh['category']['category_name']}'
+                  : 'Belum ada'
+            ),
+          ],
           ('Tanggal', fmtDateTime(fresh['transactionDate'])),
           if (note.isNotEmpty) ('Catatan', note)
         ],
         raw: fresh,
         destructive: canEdit ? ('Hapus', () => _delete(fresh)) : null,
-        primary: canEdit ? ('Ubah', () => _openForm(row: fresh)) : null);
+        // Satu sisi transfer tidak bisa diubah sendiri.
+        primary: canEdit && transfer is! Map
+            ? ('Ubah', () => _openForm(row: fresh))
+            : null);
   }
 
   @override
@@ -200,6 +230,22 @@ class _TransaksiScreenState extends State<TransaksiScreen> {
               title: 'Transaksi',
               subtitle: account == null ? null : '${account['name'] ?? ''} ',
               actions: [
+                if (canTransfer || canQuickEntry)
+                  PopupMenuButton<Future<bool> Function()>(
+                      tooltip: 'Cara mencatat lain',
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onSelected: _other,
+                      itemBuilder: (_) => [
+                            if (canQuickEntry)
+                              PopupMenuItem(
+                                  value: () =>
+                                      showQuickEntrySheet(context, account!),
+                                  child: const Text('Catat dengan AI')),
+                            if (canTransfer)
+                              PopupMenuItem(
+                                  value: () => showTransferSheet(context),
+                                  child: const Text('Transfer antar kantong')),
+                          ]),
                 FilledButton.icon(
                     onPressed: AccessStore.instance.can('transaksi', 'initiate')
                         ? () => _openForm()
@@ -315,7 +361,7 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
     _description =
         TextEditingController(text: visibleTransactionNote(r?['description']));
     _nominal = TextEditingController(
-        text: '${toNum(r?['nominal']) ?? ''}'.replaceAll('.', ','));
+        text: amountText(toNum(r?['nominal'])));
     _jenis = toNum(r?['jenis'])?.toInt() ?? widget.defaultJenis;
     _categoryId = r?['category'] is Map ? toNum(r!['category']['id']) : null;
     _date = parseDate(r?['transactionDate']) ?? DateTime.now();
@@ -337,35 +383,22 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
     });
   }
 
-  Future<void> _pickDate({bool time = false}) async {
-    if (time) {
-      final picked = await showTimePicker(
-          context: context, initialTime: TimeOfDay.fromDateTime(_date));
-      if (picked != null) {
-        setState(() => _date = DateTime(
-            _date.year, _date.month, _date.day, picked.hour, picked.minute));
-      }
-    } else {
-      final picked = await showDatePicker(
-          context: context,
-          initialDate: _date,
-          firstDate: DateTime(2000),
-          lastDate: DateTime(2100));
-      if (picked != null) {
-        setState(() => _date = DateTime(
-            picked.year, picked.month, picked.day, _date.hour, _date.minute));
-      }
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(_date));
+    if (picked != null) {
+      setState(() => _date = DateTime(
+          _date.year, _date.month, _date.day, picked.hour, picked.minute));
     }
   }
 
   Future<void> _save() async {
-    final nominal =
-        toNum(_nominal.text.replaceAll('.', '').replaceAll(',', '.'));
+    final nominal = parseAmount(_nominal.text);
     if (_name.text.trim().isEmpty) {
       setState(() => _error = 'Nama transaksi wajib diisi.');
       return;
     }
-    if (nominal == null || !nominal.isFinite || nominal <= 0) {
+    if (nominal == null || nominal <= 0) {
       setState(() => _error = 'Nominal harus lebih dari 0.');
       return;
     }
@@ -417,29 +450,12 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
   }
 
   void _add(int increment) {
-    final current =
-        toNum(_nominal.text.replaceAll('.', '').replaceAll(',', '.')) ?? 0;
     HapticFeedback.selectionClick();
-    _nominal.text = '${current + increment}'.replaceAll('.', ',');
+    _nominal.text = amountText((parseAmount(_nominal.text) ?? 0) + increment);
   }
-
-  Widget _dateField(
-          String label, IconData icon, String value, VoidCallback onTap) =>
-      InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: onTap,
-          child: InputDecorator(
-              decoration:
-                  InputDecoration(labelText: label, prefixIcon: Icon(icon)),
-              child:
-                  Text(value, style: Theme.of(context).textTheme.bodyMedium)));
 
   @override
   Widget build(BuildContext context) {
-    final amountStyle = Theme.of(context)
-        .textTheme
-        .headlineMedium
-        ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     String two(int value) => value.toString().padLeft(2, '0');
     return AppSheet(
         title: _isEdit ? 'Ubah transaksi' : 'Catat transaksi',
@@ -453,19 +469,7 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           CashDirectionSelector(value: _jenis, onChanged: _changeDirection),
           const SizedBox(height: AppSpace.xl),
-          TextField(
-              controller: _nominal,
-              keyboardType: TextInputType.number,
-              style: amountStyle,
-              decoration: InputDecoration(
-                  hintText: '0',
-                  hintStyle: amountStyle?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  labelText: 'Nominal transaksi',
-                  floatingLabelBehavior: FloatingLabelBehavior.always,
-                  prefixText: 'Rp ',
-                  prefixStyle: amountStyle?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant))),
+          AmountField(controller: _nominal, label: 'Nominal transaksi'),
           const SizedBox(height: AppSpace.sm),
           Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.xs, children: [
             for (final increment in const [10000, 50000, 100000])
@@ -487,16 +491,15 @@ class _TransaksiSheetState extends State<TransactionEditorSheet> {
               textCapitalization: TextCapitalization.sentences),
           const SizedBox(height: AppSpace.md),
           AdaptiveTiles(minWidth: 150, children: [
-            _dateField(
-                'Tanggal',
-                Icons.calendar_today_rounded,
-                '${two(_date.day)}/${two(_date.month)}/${_date.year}',
-                () => _pickDate()),
-            _dateField(
-                'Jam',
-                Icons.schedule_rounded,
-                '${two(_date.hour)}:${two(_date.minute)}',
-                () => _pickDate(time: true))
+            DateField(
+                initial: _date,
+                onChanged: (v) => _date = DateTime(
+                    v.year, v.month, v.day, _date.hour, _date.minute)),
+            PickerField(
+                label: 'Jam',
+                icon: Icons.schedule_rounded,
+                value: '${two(_date.hour)}:${two(_date.minute)}',
+                onTap: _pickTime)
           ]),
           const SizedBox(height: AppSpace.md),
           TextField(

@@ -28,6 +28,7 @@ class _Server {
       {'id': i, 'name': 'Kantong $i', 'accountNumber': 'AKN$i', 'saldo': 100}
   ];
   bool reportAvailable = true;
+  bool overviewAvailable = true;
 
   Iterable<Uri> of(String suffix) =>
       requests.where((uri) => uri.path.endsWith(suffix));
@@ -84,6 +85,34 @@ class _Server {
           'invalid': 2,
         }
       });
+    }
+    if (uri.path.endsWith('/overview') && overviewAvailable) {
+      return reply({
+        'data': {
+          'date': uri.queryParameters['date_to'],
+          'daily': [
+            {
+              'date': uri.queryParameters['date_to'],
+              'income': 0,
+              'expense': 123456
+            }
+          ],
+          'week': {'categories': []},
+          'month': {
+            'categories': [
+              {
+                'category_id': 17,
+                'category_name': 'Makan',
+                'category_type': 2,
+                'amount': 123456
+              }
+            ]
+          }
+        }
+      });
+    }
+    if (uri.path.endsWith('/overview') || uri.path.endsWith('/budget')) {
+      return reply({'status': 404}, 404);
     }
     if (uri.path.contains('transaksikeuangan')) {
       final rows = [
@@ -234,12 +263,24 @@ void main() {
       (tester) async {
     await start(tester);
     await show(tester, const DashboardScreen());
-    final lists = server.requests
-        .where((uri) => uri.path.contains('transaksikeuangan'))
-        .toList();
-    expect(lists, hasLength(1));
-    expect(lists.single.queryParameters['limit'], '4');
-    expect(find.textContaining('123.456'), findsOneWidget);
+    final lists = server.of('/lists').where((uri) => uri.hasQuery).toList();
+    expect(
+        lists.where((uri) => uri.path.contains('transaksikeuangan')).single
+            .queryParameters['limit'],
+        '4');
+    expect(server.of('/overview'), hasLength(1));
+    expect(find.textContaining('123.456'), findsWidgets);
+    expect(find.text('Makan'), findsWidgets);
+  });
+
+  testWidgets('dashboard counts on the device when the server has no overview',
+      (tester) async {
+    await start(tester);
+    server.overviewAvailable = false;
+    await show(tester, const DashboardScreen());
+    expect(find.text('Laporan bulan ini'), findsOneWidget);
+    expect(find.text('Pengeluaran teratas'), findsOneWidget);
+    expect(find.text('Anggaran'), findsNothing);
   });
 
   testWidgets('pocket total covers all pages; search reaches later pages',

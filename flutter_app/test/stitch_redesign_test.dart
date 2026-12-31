@@ -289,14 +289,9 @@ void main() {
           expect(find.text('Keluar'), findsOneWidget);
         }
       }
-      await tester.tap(find.text('Analisis'));
+      await tester.tap(find.text('Laporan').first);
       await tester.pumpAndSettle();
       expect(find.text('Laporan keuangan'), findsOneWidget);
-      await tester.tap(find.byType(NavigationDestination).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kantong').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Kantong saya'), findsOneWidget);
       expect(AccessStore.instance.can('transaksi', 'initiate'), isTrue);
       expect(writes, 0);
     }

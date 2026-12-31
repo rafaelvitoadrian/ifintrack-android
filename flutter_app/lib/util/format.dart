@@ -25,10 +25,12 @@ String fmtSignedMoney(Object? value, {bool positiveIsIncome = true}) {
 String compactMoney(Object? value) {
   final amount = num.tryParse('${value ?? ''}') ?? 0;
   final a = amount.abs();
-  if (a >= 1e9) return 'Rp${(amount / 1e9).toStringAsFixed(1)} M';
+  String short(double value, int digits) =>
+      value.toStringAsFixed(digits).replaceAll('.', ',');
+  if (a >= 1e9) return 'Rp${short(amount / 1e9, 1)} M';
   if (a >= 1e6) {
     final digits = (amount >= 1e7 || amount <= -1e7) ? 0 : 1;
-    return 'Rp${(amount / 1e6).toStringAsFixed(digits)} jt';
+    return 'Rp${short(amount / 1e6, digits)} jt';
   }
   if (a >= 1e3) return 'Rp${(amount / 1e3).round()} rb';
   return 'Rp${amount.round()}';
