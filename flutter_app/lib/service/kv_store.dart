@@ -22,6 +22,10 @@ class KvStore {
       // BlueStacks dapat meninggalkan master key dengan purpose tidak kompatibel.
       resetOnError: true,
     ),
+    // Sesi tidak ikut cadangan atau pindah ke iPhone lain.
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
   );
 
   bool _secureUsable = true;
@@ -63,7 +67,9 @@ class KvStore {
       if (decoded is Map) {
         return decoded.map((k, v) => MapEntry('$k', '$v'));
       }
-    } catch (_) {/* rusak -> anggap kosong */}
+    } catch (_) {
+      /* rusak -> anggap kosong */
+    }
     return <String, String>{};
   }
 
@@ -90,9 +96,9 @@ class KvStore {
     if (_secureUsable) {
       try {
         secure = await _secure.readAll().timeout(
-              const Duration(seconds: 3),
-              onTimeout: () => <String, String>{},
-            );
+          const Duration(seconds: 3),
+          onTimeout: () => <String, String>{},
+        );
       } catch (_) {
         _secureUsable = false;
       }

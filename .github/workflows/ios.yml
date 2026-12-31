@@ -1,0 +1,54 @@
+name: iOS CI
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+    paths: ['flutter_app/**', '.github/workflows/ios.yml', 'ci/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  API_HOST: https://api-ifintrack.rafaelvito.online
+  AGENT_HOST: https://ai-ifintrack.rafaelvito.online
+
+jobs:
+  ipa:
+    name: Unsigned iOS app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - name: Build and check
+        run: bash ci/build_ios_ipa.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iFintrack-iOS-unsigned
+          path: .ci-artifacts/*.ipa
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  simulator:
+    name: Tests and first screen on an iPhone simulator
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - name: Test and start the app
+        run: bash ci/test_ios_simulator.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: iFintrack-iOS-screenshot
+          path: .ci-artifacts/*.png
+          include-hidden-files: true
+          retention-days: 14
