@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
 import '../service/access_store.dart';
 import '../service/ai_chat_service.dart';
 import '../service/api_error.dart';
@@ -11,6 +10,7 @@ import '../service/session_store.dart';
 import '../store/app_store.dart';
 import '../theme.dart';
 import '../widgets/ai_activity.dart';
+import '../widgets/ai_markdown.dart';
 import '../widgets/chat_theme.dart';
 import '../widgets/common.dart' show ListSearchField;
 
@@ -1040,21 +1040,10 @@ class _AiScreenState extends State<AiScreen> {
                                             '${visibleAiText(doc['name'], diagnostics: AccessStore.instance.can('log'))}\n${doc['pages']} halaman'))
                                   ])),
                         if (text.isNotEmpty)
-                          MarkdownBody(
+                          AiMarkdown(
                               data: text,
-                              selectable: true,
-                              softLineBreak: true,
-                              styleSheet: MarkdownStyleSheet.fromTheme(
-                                      Theme.of(context))
-                                  .copyWith(
-                                      p: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                              color: mine
-                                                  ? cs.onPrimaryContainer
-                                                  : cs.onSurface,
-                                              height: 1.7))),
+                              color:
+                                  mine ? cs.onPrimaryContainer : cs.onSurface),
                         if (!pending)
                           for (final proposal in message.proposals)
                             _proposal(proposal, latest: latest),

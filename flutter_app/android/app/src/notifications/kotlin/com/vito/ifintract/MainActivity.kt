@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -16,6 +17,8 @@ class MainActivity: FlutterActivity() {
     private var chatMedia: ChatMediaBridge? = null
     private val main = Handler(Looper.getMainLooper())
     private var notificationPermissionResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); hideFromRecents() }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

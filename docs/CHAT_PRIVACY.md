@@ -16,4 +16,6 @@ Lampiran dipilih pengguna lewat Android Storage Access Framework, tanpa izin mem
 
 Dikte memakai dialog layanan suara Android. Teks masuk ke composer untuk diperiksa; tidak dikirim otomatis. Layanan pengenal suara sistem dapat memproses audio sesuai pengaturan perangkat. Aplikasi tidak menambah izin mikrofon atau notifikasi untuk fitur ini. Varian basic tetap tanpa listener dan izin notifikasi bank.
 
-Pengujian ada pada `agent_service_test.dart`, `chat_privacy_test.dart`, `chat_media_test.dart`, dan `chat_test.dart`. Kontrak dan interaksi menggunakan fixture sintetis; tidak membuktikan semua kebijakan retensi server atau hasil review Google Play.
+Jawaban Tebby tidak pernah memuat gambar dari alamat lain (`widgets/ai_markdown.dart`). Tanpa itu, teks titipan di nama transaksi atau struk dapat membuat model menulis alamat gambar berisi data keuangan, yang langsung dibuka aplikasi. Di Android 13 ke atas, pratinjau di daftar aplikasi terakhir juga tidak menampilkan isi layar.
+
+Pengujian ada pada `ai_markdown_test.dart`, `agent_service_test.dart`, `chat_privacy_test.dart`, `chat_media_test.dart`, dan `chat_test.dart`. Kontrak dan interaksi menggunakan fixture sintetis; tidak membuktikan semua kebijakan retensi server atau hasil review Google Play.
