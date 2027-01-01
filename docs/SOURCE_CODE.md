@@ -1,6 +1,6 @@
 # Panduan source code
 
-Pembaruan v1.5.0: chatbot aktif menggunakan `service/ai_chat_service.dart` (SSE dan REST agent-service), `service/chat_media.dart` dan `android/app/src/main/kotlin/com/vito/ifintract/ChatMediaBridge.kt` (pemilih dokumen, PDF scan dan dikte sistem). Kontrak lengkap ada di [CHATBOT_AGENT_SERVICE.md](CHATBOT_AGENT_SERVICE.md). `ai_gateway/` adalah source historis yang tidak lagi dipanggil Android maupun CI aktif.
+Pembaruan v1.5.0: chatbot aktif menggunakan `service/ai_chat_service.dart` (SSE dan REST agent-service), `service/chat_media.dart` dan `android/app/src/main/kotlin/com/vito/ifintract/ChatMediaBridge.kt` (pemilih dokumen, PDF scan dan dikte sistem). Kontrak lengkap ada di [CHATBOT_AGENT_SERVICE.md](CHATBOT_AGENT_SERVICE.md).
 
 ## Peta proyek
 
@@ -21,7 +21,6 @@ Pembaruan v1.5.0: chatbot aktif menggunakan `service/ai_chat_service.dart` (SSE 
 | `flutter_app/android/app/build.gradle` | applicationId, flavor basic/notifications, SDK, signing dan optimisasi release |
 | `flutter_app/test/` | Tes unit/widget/responsive/permission dari kontrak aplikasi |
 | `flutter_app/tool/` | Utilitas QA APK dan probe backend lokal; bukan source aplikasi yang dikirim |
-| `ai_gateway/` | Implementasi gateway historis v1.4; tidak diperlukan untuk menjalankan v1.5 |
 | `.21st/` | Keputusan desain dan konteks UI proyek |
 | `referensi/` | Referensi visual dari pengguna, bukan instruksi runtime |
 | `scripts/` | Konfigurasi Windows dan prosedur build Play |
@@ -46,4 +45,4 @@ Lihat `ENVIRONMENT_WINDOWS.md` untuk SDK/build, `DIAGNOSTICS_PRIVACY.md` untuk k
 
 ## Pembaruan v1.4.0
 
-DepthMotion di widgets/depth_motion.dart memberikan transform perspektif singkat tanpa ticker idle. service/diagnostics.dart mengendalikan tampilan teknis berdasarkan API Logging. ai_gateway/presentation.cjs mengisolasi proyeksi jawaban per request. service/kv_store.dart memigrasikan token/identitas lama ke secure storage dan tidak lagi menulisnya ke fallback JSON. Jika Keystore gagal, token hanya hidup di memori dan pengguna mungkin perlu login lagi setelah proses ditutup.
+DepthMotion di widgets/depth_motion.dart memberikan transform perspektif singkat tanpa ticker idle. service/diagnostics.dart mengendalikan tampilan teknis berdasarkan API Logging. service/kv_store.dart memigrasikan token/identitas lama ke secure storage dan tidak lagi menulisnya ke fallback JSON. Jika Keystore gagal, token hanya hidup di memori dan pengguna mungkin perlu login lagi setelah proses ditutup.

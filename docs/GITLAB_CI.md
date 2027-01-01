@@ -4,7 +4,7 @@ Disiapkan 2 November 2026. Pipeline hanya Android, sesuai pilihan pengguna. Tida
 
 ## 1. Upload source ke GitLab
 
-Buat project **private** di GitLab, lalu upload root proyek ini, termasuk `.gitlab-ci.yml`, `ci/`, `flutter_app/`, `scripts/` dan `docs/`. `ai_gateway/` merupakan source historis dan tidak diperlukan pipeline aktif. Contoh dari PowerShell pada root proyek (ganti URL):
+Buat project **private** di GitLab, lalu upload root proyek ini, termasuk `.gitlab-ci.yml`, `ci/`, `flutter_app/`, `scripts/` dan `docs/`. Contoh dari PowerShell pada root proyek (ganti URL):
 
 ```powershell
 git init -b main
@@ -51,7 +51,7 @@ Buka **Settings → CI/CD → Variables**. Semua secret berikut bertipe **Variab
 | `ANDROID_KEY_PASSWORD` | Password key di dalam keystore |
 | `ANDROID_KEY_ALIAS` | Alias key |
 | `API_HOST` | Origin HTTPS backend; default YAML `https://dev-ifintrack.rafaelvito.online`, dapat dioverride lewat variabel GitLab |
-| `AGENT_HOST` | Default `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`; origin HTTPS agent-service yang menyediakan `/__akun/agent/*` |
+| `AGENT_HOST` | Default `https://ai-ifintrack.rafaelvito.online`; origin HTTPS agent-service yang menyediakan `/__akun/agent/*` |
 
 Endpoint wajib origin HTTPS tanpa path, query, fragment atau kredensial. URL provider `/v1` tidak dipakai sebagai `AGENT_HOST`. Key provider hanya berada di agent-service web dan tidak dibutuhkan GitLab Android. APK debug/tes tetap dapat dibangun tanpa variabel release; release berhenti jelas bila variabel belum lengkap. Hapus variabel CI lama `AI_GATEWAY_HOST` bila pernah dibuat, lalu gunakan `AGENT_HOST`.
 

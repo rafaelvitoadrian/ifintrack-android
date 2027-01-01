@@ -4,10 +4,10 @@ Android mengikuti chatbot aktif pada `C:/Users/LENOVO/Documents/Code/vue/akunkeu
 
 ## Endpoint dan deployment
 
-Default `AGENT_HOST`: `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`.
+Default `AGENT_HOST`: `https://ai-ifintrack.rafaelvito.online`.
 Prefix: `/__akun/agent`. Backend default: `https://dev-ifintrack.rafaelvito.online`.
 
-Android langsung mengakses Worker agent-service yang sudah ada. Tidak diperlukan proses port3001, Worker `ifintract-ai-gateway`, atau `ai_gateway/` dari repo Android. Source dan deployment gateway lama dipertahankan sebagai riwayat; tidak ada penghapusan resource Cloudflare di pekerjaan ini.
+Android langsung mengakses server Mastra (Tebby), server yang sama dengan web. Ini satu-satunya AI yang dihubungi aplikasi. Kode gateway lama `ai_gateway/` sudah dihapus dari repo ini; Worker Cloudflare `ifintract-ai-gateway` tidak dipakai lagi dan boleh dihapus pengelola.
 
 Config publik `GET /config` diperiksa tanpa Authorization atau host backend. Endpoint lain menggunakan `Authorization: Bearer <token sesi backend>` dan `x-akun-target: <origin backend>`, setelah persetujuan konteks. Redirect tidak diikuti. Agent-service memverifikasi sesi, pemilik thread, izin dan allowlist backend.
 

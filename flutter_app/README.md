@@ -14,7 +14,7 @@ Source aktif aplikasi ada di folder Flutter ini. Khusus Windows, SDK lokal memak
 
 Panduan utama: [source code](../docs/SOURCE_CODE.md), [environment dan SDK Windows](../docs/ENVIRONMENT_WINDOWS.md), [audit UI](../docs/UI_PERFORMANCE_AUDIT.md), [diagnostik berdasarkan izin](../docs/DIAGNOSTICS_PRIVACY.md), [privasi chatbot](../docs/CHAT_PRIVACY.md), [Google Play](../docs/GOOGLE_PLAY.md), [draft listing](../docs/STORE_LISTING_DRAFT.md).
 
-Release menggunakan backend HTTPS dan `AGENT_HOST=https://akunkeuangan-finance-agent.bloksbgt.workers.dev`. Agent-service harus mengizinkan backend yang digunakan. Gateway lokal port3001 tidak diperlukan. Petunjuk gateway versi lama di bawah merupakan riwayat pengembangan.
+Release menggunakan backend HTTPS dan `AGENT_HOST=https://ai-ifintrack.rafaelvito.online`. Agent-service harus mengizinkan backend yang digunakan.
 # iFintract — Android / Flutter
 
 Aplikasi memiliki dua flavor yang dapat dipasang bersamaan:
@@ -141,7 +141,7 @@ ponsel yang terpasang aplikasi bank tersebut.
 
 `test/mobile_contract_test.dart` mencakup permission, DTO, lifecycle, penyimpanan, request cache, UTF-8, redaksi log, serta tab/halaman mobile pada lebar 320/360/412/600/800/1024, tema terang/gelap, dan skala teks 1/2. `test/antislop_ui_test.dart` memeriksa kontras, login, pengaturan, validasi gateway dan kontrol kartu melalui keyboard. Data keuangan dalam tes layout adalah fixture buatan. Audit terbaru memakai renderer Flutter Windows; riwayat pemeriksaan BlueStacks ada dalam laporan QA sebelumnya.
 
-Koneksi native langsung ke backend. Gateway AI lokal ada di `../ai_gateway/`, menggunakan provider `https://router-v2.rafaelvito.online/v1` dan alias `iFintrack`. API key hanya disimpan dalam `ai_gateway/.secrets/ai.env`; lihat `../ai_gateway/ai.env.example`. Aplikasi tetap memerlukan backend dan gateway yang terjangkau.
+Data keuangan diambil langsung dari backend. Semua fitur AI hanya lewat server Mastra (Tebby) di `AGENT_HOST`; kunci model tersimpan di server itu, bukan di aplikasi.
 
 
 Varian QA menggunakan package terpisah sehingga dapat diuji saat kunci APK lama tidak tersedia:

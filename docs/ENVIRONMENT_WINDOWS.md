@@ -17,7 +17,7 @@ Android SDK memerlukan platform API 36, Build Tools 35.0.0 atau lebih baru, Plat
 | Nilai | Lokasi | Kegunaan |
 |---|---|---|
 | `API_HOST` | Dart define saat build | Origin HTTPS backend, default deployment `https://dev-ifintrack.rafaelvito.online` |
-| `AGENT_HOST` | Dart define atau pengaturan aplikasi | Default `https://akunkeuangan-finance-agent.bloksbgt.workers.dev`, menyediakan `/__akun/agent/*`. Origin HTTPS tanpa path atau key. |
+| `AGENT_HOST` | Dart define atau pengaturan aplikasi | Default `https://ai-ifintrack.rafaelvito.online`, menyediakan `/__akun/agent/*`. Origin HTTPS tanpa path atau key. |
 | `IFINTRACK_ALLOW_CLEARTEXT` | Environment Gradle | Default `0` melarang HTTP release. `1` hanya untuk APK lokal/LAN; jangan untuk Play. Debug mengizinkan HTTP. |
 | `IFINTRACK_QA` | Environment Gradle | `1` membuat package QA; default `0` untuk paket normal |
 | Model dan key AI | Deployment `akunkeuangan-web-react/agent-service` | Konfigurasi server web yang sama; tidak ada pengaturan provider per perangkat atau key dalam APK |

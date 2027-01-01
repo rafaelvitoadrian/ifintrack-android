@@ -1,7 +1,7 @@
 param(
     [ValidateSet('basic','notifications')][string]$Flavor = 'basic',
     [Parameter(Mandatory=$true)][uri]$ApiHost,
-    [uri]$AgentHost = 'https://akunkeuangan-finance-agent.bloksbgt.workers.dev',
+    [uri]$AgentHost = 'https://ai-ifintrack.rafaelvito.online',
     [ValidateRange(1,2100000000)][int]$BuildNumber = 5000,
     [string]$FlutterSdk = (Join-Path $PSScriptRoot '../.local-sdk/flutter')
 )

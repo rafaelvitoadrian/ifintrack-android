@@ -18,7 +18,7 @@ for name in args.apks:
         assert apps, path.name
         for entry in apps:
             data = archive.read(entry)
-            assert b'https://akunkeuangan-finance-agent.bloksbgt.workers.dev' in data, path.name
+            assert b'https://ai-ifintrack.rafaelvito.online' in data, path.name
             assert b'/__akun/agent' in data, path.name
             assert b'ifintract-ai-gateway.bloksbgt.workers.dev' not in data, path.name
             assert b'/__akun/ai/chat-stream' not in data, path.name
