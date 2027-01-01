@@ -13,7 +13,7 @@ variables:
   PUB_CACHE: "$CI_PROJECT_DIR/.ci-cache/pub"
   ANDROID_VERSION_CODE_BASE: "5000"
   API_HOST: "https://dev-ifintrack.rafaelvito.online"
-  AGENT_HOST: "https://akunkeuangan-finance-agent.bloksbgt.workers.dev"
+  AGENT_HOST: "https://ai-ifintrack.rafaelvito.online"
   BUILD_ANDROID_RELEASE: "false"
   IFINTRACK_QA: "0"
   IFINTRACK_ALLOW_CLEARTEXT: "0"

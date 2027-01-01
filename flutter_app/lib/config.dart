@@ -4,7 +4,7 @@ class Cfg {
   static const String defaultHost = String.fromEnvironment('API_HOST',
       defaultValue: 'https://dev-ifintrack.rafaelvito.online');
   static const String defaultAiHost = String.fromEnvironment('AGENT_HOST',
-      defaultValue: 'https://akunkeuangan-finance-agent.bloksbgt.workers.dev');
+      defaultValue: 'https://ai-ifintrack.rafaelvito.online');
   static const String aiPrefix = '/__akun/agent';
 
   static const int requestTimeoutMs = 30000;
